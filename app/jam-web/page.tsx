@@ -391,40 +391,44 @@ export default function JamWebPage() {
     }
   }
 
-  const deleteRoomSilent = async () => {
+  const deleteRoomSilent = async (id: string = roomId): Promise<boolean> => {
     try {
-      await supabase
+      for (const tabla of ['jam_requests', 'jam_members']) {
+        const { error } = await supabase.from(tabla).delete().eq('jam_id', id)
+        if (error) console.warn(`No se pudo limpiar ${tabla}:`, error.message)
+      }
+
+      const { data, error } = await supabase
         .from('jam_sessions')
         .delete()
-        .eq('id', roomId)
-      
-      await supabase
-        .from('jam_requests')
-        .delete()
-        .eq('jam_id', roomId)
-      
-      await supabase
-        .from('jam_members')
-        .delete()
-        .eq('jam_id', roomId)
-      
-      if (typeof window !== 'undefined') {
-        sessionStorage.removeItem('jamRoomId')
-        sessionStorage.removeItem('jamIsAdmin')
+        .eq('id', id)
+        .eq('owner_id', user?.id)
+        .select('id')
+
+      if (error) throw error
+      if (!data || data.length === 0) {
+        throw new Error('Supabase no ha borrado ninguna fila (revisa las politicas RLS)')
       }
-      
-      console.log('🗑️ Sala eliminada:', roomId)
-    } catch (error) {
+
+      console.log('🗑️ Sala eliminada:', id)
+      return true
+    } catch (error: any) {
       console.error('Error eliminando sala:', error)
+      alert(`❌ No se pudo eliminar la sala: ${error.message}`)
+      return false
     }
   }
 
   const deleteRoom = async () => {
     if (!isAdmin || !roomId) return
     if (confirm('⚠️ ¿Eliminar esta sala permanentemente?')) {
-      await deleteRoomSilent()
-      leaveRoom()
+      if (await deleteRoomSilent()) leaveRoom()
     }
+  }
+
+  const deleteFromList = async (id: string) => {
+    if (!confirm('⚠️ ¿Eliminar esta sala permanentemente?')) return
+    if (await deleteRoomSilent(id)) loadPublicSessions()
   }
 
   const leaveRoom = async () => {
@@ -538,31 +542,13 @@ export default function JamWebPage() {
     }
   }, [isAdmin, roomId, user?.id])
 
-  useEffect(() => {
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === 'hidden' && isAdmin && roomId) {
-        navigator.sendBeacon(
-          '/api/jam/close',
-          JSON.stringify({ roomId, userId: user?.id })
-        )
-        console.log('🚪 visibilitychange - cerrando sala')
-      }
-    }
-
-    document.addEventListener('visibilitychange', handleVisibilityChange)
-    
-    return () => {
-      document.removeEventListener('visibilitychange', handleVisibilityChange)
-    }
-  }, [isAdmin, roomId, user?.id])
-
   const startLocalStream = async () => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false,
           sampleRate: 48000
         },
         video: false
@@ -966,7 +952,7 @@ export default function JamWebPage() {
 
     console.log(`🔑 Suscribiéndose a sala: ${roomId} con rol:`, role)
     
-    const userId = user?.id || `local-${Date.now()}`
+    const userId = crypto.randomUUID()
     userIdRef.current = userId
     console.log(`👤 Usuario ID: ${userId}`)
     
@@ -999,8 +985,8 @@ export default function JamWebPage() {
       // ✅ SOLO EL PUBLISHER (admin o músico) CREA OFERTAS
       const isPublisher = !role.isListener
       if (isPublisher) {
-        const others = newParticipants.filter(p => p.id !== userIdRef.current)
-        console.log(`🔗 Conectando con ${others.length} participantes (oyentes)`)
+        const others = newParticipants.filter(p => p.id !== userIdRef.current && (p.isListener || userIdRef.current < p.id))
+        console.log(`🔗 Conectando con ${others.length} participantes`)
         
         others.forEach(p => {
           if (!peerConnectionsRef.current.has(p.id)) {
@@ -1051,12 +1037,7 @@ export default function JamWebPage() {
       .on('broadcast', { event: 'offer' }, ({ payload }) => {
         console.log('📥 Broadcast offer recibido:', payload)
         if (payload.targetId === userIdRef.current) {
-          // ✅ Si soy oyente, manejo la oferta
-          if (role.isListener) {
-            handleOfferFromPublisher(payload.fromId, payload.offer)
-          } else {
-            console.warn('⚠️ Publisher recibió oferta - ignorando')
-          }
+          handleOfferFromPublisher(payload.fromId, payload.offer)
         }
         registerActivity()
       })
@@ -1117,7 +1098,7 @@ export default function JamWebPage() {
               
               setParticipants(newParticipants)
               
-              const others = newParticipants.filter(p => p.id !== userIdRef.current)
+              const others = newParticipants.filter(p => p.id !== userIdRef.current && (p.isListener || userIdRef.current < p.id))
               console.log(`🔗 Conectando con ${others.length} participantes`)
               
               for (const p of others) {
@@ -1141,7 +1122,10 @@ export default function JamWebPage() {
       peerConnectionsRef.current.set(fromId, pc)
       pendingCandidatesRef.current.set(fromId, [])
 
-      // ✅ Oyente NO añade tracks
+      // Enviar tambien mi microfono (audio en los dos sentidos)
+      localStreamRef.current?.getTracks().forEach(track => {
+        pc.addTrack(track, localStreamRef.current!)
+      })
 
       pc.ontrack = (event) => {
         console.log(`📥 Audio remoto recibido de: ${fromId}`)
@@ -1322,11 +1306,11 @@ export default function JamWebPage() {
 
   const loadPublicSessions = async () => {
     try {
+      const publicas = 'and(visibility.eq.public,is_active.eq.true)'
       const { data, error } = await supabase
         .from('jam_sessions')
         .select('*')
-        .eq('visibility', 'public')
-        .eq('is_active', true)
+        .or(user ? `${publicas},owner_id.eq.${user.id}` : publicas)
         .order('created_at', { ascending: false })
 
       if (error) throw error
@@ -1340,7 +1324,7 @@ export default function JamWebPage() {
     if (view === 'browse') {
       loadPublicSessions()
     }
-  }, [view])
+  }, [view, user?.id])
 
   if (!user) {
     return (
@@ -1408,7 +1392,7 @@ export default function JamWebPage() {
           </button>
         </div>
 
-        <h3 style={{ margin: "0 0 12px 0", color: "#9ca3af", fontSize: 16 }}>🌍 Salas públicas activas</h3>
+        <h3 style={{ margin: "0 0 12px 0", color: "#9ca3af", fontSize: 16 }}>🌍 Salas públicas activas y mis salas</h3>
         
         {publicSessions.length === 0 ? (
           <p style={{ color: "#6b7280" }}>No hay salas públicas activas</p>
@@ -1443,6 +1427,11 @@ export default function JamWebPage() {
                     }} style={{ padding: "6px 14px", background: "#10b981", color: "white", border: "none", borderRadius: 6, cursor: "pointer", fontSize: 12 }}>
                       Unirse
                     </button>
+                    {session.owner_id === user?.id && (
+                      <button onClick={() => deleteFromList(session.id)} style={{ padding: "6px 14px", background: "#ef4444", color: "white", border: "none", borderRadius: 6, cursor: "pointer", fontSize: 12 }}>
+                        🗑️ Eliminar
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>
