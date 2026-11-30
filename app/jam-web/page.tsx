@@ -1578,7 +1578,6 @@ export default function JamWebPage() {
         </div>
       </div>
 
-      {localStreamRef.current && <AudioEffects stream={localStreamRef.current} />}
 
       <div style={{ display: "flex", flexDirection: "column", height: "300px", background: "rgba(255,255,255,0.03)", borderRadius: 8, border: "1px solid rgba(255,255,255,0.05)", overflow: "hidden", marginTop: "8px" }}>
         <div style={{ padding: "8px 12px", borderBottom: "1px solid rgba(255,255,255,0.05)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>

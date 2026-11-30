@@ -252,7 +252,7 @@ export default function DiscoverPage() {
     try {
       console.log('🔍 Conectando a sala:', sessionId)
       
-      const userId = user?.id || `listener-${Date.now()}`
+      const userId = crypto.randomUUID()
       userIdRef.current = userId
       console.log('🔍 userId:', userId)
       
