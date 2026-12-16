@@ -407,7 +407,7 @@ export default function JamWebPage() {
     
     if (timeSinceLastHeartbeat > HEARTBEAT_TIMEOUT) {
       console.log('⏰ Heartbeat perdido - cerrando sala')
-      addMessage("Sistema", "⏰ Sala cerrada por ausencia del administrador")
+      addMessage("Sistema", "⏰ Sesión cerrada por ausencia del administrador")
       await deleteRoomSilent()
       leaveRoom()
     }
@@ -420,12 +420,12 @@ export default function JamWebPage() {
     
     if (timeSinceLastActivity > INACTIVITY_WARNING && timeSinceLastActivity < INACTIVITY_LIMIT) {
       setInactivityWarning(true)
-      addMessage("Sistema", "⚠️ La sala se cerrará en 1 minuto por inactividad")
+      addMessage("Sistema", "⚠️ La sesión se cerrará en 1 minuto por inactividad")
     }
     
     if (timeSinceLastActivity > INACTIVITY_LIMIT) {
-      console.log('⏰ Sala cerrada por inactividad (10 minutos)')
-      addMessage("Sistema", "⏰ Sala cerrada por inactividad (10 minutos)")
+      console.log('⏰ Sesión cerrada por inactividad (10 minutos)')
+      addMessage("Sistema", "⏰ Sesión cerrada por inactividad (10 minutos)")
       await deleteRoomSilent()
       leaveRoom()
     }
@@ -454,20 +454,20 @@ export default function JamWebPage() {
       return true
     } catch (error: any) {
       console.error('Error eliminando sala:', error)
-      alert(`❌ No se pudo eliminar la sala: ${error.message}`)
+      alert(`❌ No se pudo eliminar la sesión: ${error.message}`)
       return false
     }
   }
 
   const deleteRoom = async () => {
     if (!isAdmin || !roomId) return
-    if (confirm('⚠️ ¿Eliminar esta sala permanentemente?')) {
+    if (confirm('⚠️ ¿Eliminar esta sesión permanentemente?')) {
       if (await deleteRoomSilent()) leaveRoom()
     }
   }
 
   const deleteFromList = async (id: string) => {
-    if (!confirm('⚠️ ¿Eliminar esta sala permanentemente?')) return
+    if (!confirm('⚠️ ¿Eliminar esta sesión permanentemente?')) return
     if (await deleteRoomSilent(id)) loadPublicSessions()
   }
 
@@ -677,7 +677,7 @@ export default function JamWebPage() {
       addMessage("Sistema", nuevo ? "🎙️ Cancelación de eco activada" : "🎼 Cancelación de eco desactivada (modo instrumento)")
     } catch (error) {
       console.error('No se pudo cambiar la cancelación de eco:', error)
-      addMessage("Sistema", "⚠️ Tu navegador no permite cambiarlo sin volver a entrar en la sala")
+      addMessage("Sistema", "⚠️ Tu navegador no permite cambiarlo sin volver a entrar en la sesión")
     }
   }
 
@@ -919,7 +919,7 @@ export default function JamWebPage() {
           owner_id: user?.id,
           category: category,
           instrument: selectedInstrument,
-          description: `Sala de ${category}`,
+          description: `Sesión de ${category}`,
           max_participants: 10,
           is_active: true,
           created_at: new Date().toISOString(),
@@ -932,7 +932,7 @@ export default function JamWebPage() {
         return
       }
       
-      addMessage("Sistema", `✅ Sala guardada`)
+      addMessage("Sistema", `✅ Sesión guardada`)
     } catch (error: any) {
       console.error('Error:', error)
       addMessage("Sistema", `⚠️ Error: ${error.message}`)
@@ -949,7 +949,7 @@ export default function JamWebPage() {
       isListener: false
     }])
     
-    addMessage("Sistema", `👑 ${myName} creó la sala (${visibility})`)
+    addMessage("Sistema", `👑 ${myName} creó la sesión (${visibility})`)
     // ✅ Pasar el rol explícitamente
     subscribeToRoom(newRoomId, category, {
       isAdmin: true,
@@ -971,7 +971,7 @@ export default function JamWebPage() {
 
     const session = publicSessions.find(s => s.id === sessionId)
     if (session && session.visibility === 'private') {
-      const confirmJoin = confirm('Esta sala es privada. ¿Quieres solicitar unión al administrador?')
+      const confirmJoin = confirm('Esta sesión es privada. ¿Quieres solicitar unión al administrador?')
       if (confirmJoin) {
         await requestToJoin(sessionId)
       }
@@ -1410,7 +1410,7 @@ export default function JamWebPage() {
       <div style={{ display: "flex", minHeight: "100vh", background: "#0a0a0a", color: "white", alignItems: "center", justifyContent: "center", padding: "20px" }}>
         <div style={{ maxWidth: 400, width: "100%", padding: 40, borderRadius: 16, background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", textAlign: "center" }}>
           <h1 style={{ fontSize: 48, marginBottom: 8 }}>🎵</h1>
-          <h2 style={{ marginBottom: 24 }}>Jam Session</h2>
+          <h2 style={{ marginBottom: 24 }}>Jamses</h2>
           <p style={{ color: "#6b7280", marginBottom: 16 }}>Introduce tu nombre para la Jam</p>
           <input type="text" value={myName} onChange={(e) => setMyName(e.target.value)} placeholder="Tu nombre" style={{ width: "100%", padding: "10px 14px", borderRadius: 8, border: "1px solid #333", background: "rgba(255,255,255,0.05)", color: "white", fontSize: 16, marginBottom: 16 }} onKeyPress={(e) => e.key === "Enter" && myName.trim() && setIsNameSet(true)} />
           <button onClick={() => { if (myName.trim()) setIsNameSet(true) }} disabled={!myName.trim()} style={{ width: "100%", padding: "14px", background: myName.trim() ? "#10b981" : "#444", color: "white", border: "none", borderRadius: 8, fontSize: 16, fontWeight: "bold", cursor: myName.trim() ? "pointer" : "not-allowed" }}>Entrar</button>
@@ -1422,14 +1422,14 @@ export default function JamWebPage() {
   if (view === 'browse') {
     return (
       <div style={{ display: "flex", flexDirection: "column", minHeight: "100vh", background: "#0a0a0a", color: "white", padding: "20px", maxWidth: "800px", margin: "0 auto" }}>
-        <h1 style={{ fontSize: 32, marginBottom: 8 }}>🎵 Jam Sessions</h1>
-        <p style={{ color: "#6b7280", marginBottom: 20 }}>Encuentra salas públicas o crea tu propia Jam</p>
+        <h1 style={{ fontSize: 32, marginBottom: 8 }}>🎵 Sesiones de música</h1>
+        <p style={{ color: "#6b7280", marginBottom: 20 }}>Encuentra sesiones públicas o crea la tuya</p>
 
         <div style={{ background: "rgba(255,255,255,0.03)", borderRadius: 8, padding: "16px", border: "1px solid rgba(255,255,255,0.05)", marginBottom: "20px" }}>
           <h3 style={{ margin: "0 0 12px 0", color: "#10b981", fontSize: 16 }}>🎸 Crear nueva Jam</h3>
           
           <div style={{ marginBottom: 8 }}>
-            <input type="text" value={roomName} onChange={(e) => setRoomName(e.target.value)} placeholder="Nombre de la sala" style={{ width: "100%", padding: "10px 14px", borderRadius: 8, border: "1px solid #333", background: "rgba(255,255,255,0.05)", color: "white", fontSize: 14, marginBottom: 8 }} />
+            <input type="text" value={roomName} onChange={(e) => setRoomName(e.target.value)} placeholder="Nombre de la sesión" style={{ width: "100%", padding: "10px 14px", borderRadius: 8, border: "1px solid #333", background: "rgba(255,255,255,0.05)", color: "white", fontSize: 14, marginBottom: 8 }} />
             <div style={{ display: "flex", gap: "12px", marginBottom: 8 }}>
               <label style={{ display: "flex", alignItems: "center", gap: "6px", color: "#9ca3af", fontSize: 14 }}>
                 <input type="radio" name="visibility" value="public" checked={visibility === 'public'} onChange={() => setVisibility('public')} />
@@ -1458,14 +1458,14 @@ export default function JamWebPage() {
           </div>
           
           <button onClick={() => { if (selectedCategory && selectedInstrument) createRoom(selectedCategory) }} disabled={!selectedCategory || !selectedInstrument} style={{ width: "100%", marginTop: 8, padding: "12px", background: (selectedCategory && selectedInstrument) ? "#10b981" : "#444", color: "white", border: "none", borderRadius: 8, fontWeight: "bold", cursor: (selectedCategory && selectedInstrument) ? "pointer" : "not-allowed" }}>
-            🎸 Crear sala {visibility === 'public' ? 'pública' : 'privada'}
+            🎸 Crear sesión {visibility === 'public' ? 'pública' : 'privada'}
           </button>
         </div>
 
-        <h3 style={{ margin: "0 0 12px 0", color: "#9ca3af", fontSize: 16 }}>🌍 Salas públicas activas y mis salas</h3>
+        <h3 style={{ margin: "0 0 12px 0", color: "#9ca3af", fontSize: 16 }}>🌍 Sesiones públicas activas y mis sesiones</h3>
         
         {publicSessions.length === 0 ? (
-          <p style={{ color: "#6b7280" }}>No hay salas públicas activas</p>
+          <p style={{ color: "#6b7280" }}>No hay sesiones públicas activas</p>
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
             {publicSessions.map((session) => (
@@ -1516,7 +1516,7 @@ export default function JamWebPage() {
     <div style={{ display: "flex", flexDirection: "column", minHeight: "100vh", background: "#0a0a0a", color: "white", padding: "16px", maxWidth: "800px", margin: "0 auto" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px", padding: "12px 16px", background: "rgba(255,255,255,0.03)", borderRadius: 8, border: "1px solid rgba(255,255,255,0.1)", flexWrap: "wrap", gap: "8px" }}>
         <div>
-          <span style={{ color: "#10b981", fontWeight: "bold" }}>🎵 {roomName || 'Sala'}</span>
+          <span style={{ color: "#10b981", fontWeight: "bold" }}>🎵 {roomName || 'Sesión'}</span>
           <span style={{ color: "#fbbf24", marginLeft: 12 }}>{roomCategory ? CATEGORIES[roomCategory as CategoryKey]?.name || roomCategory : "Sin categoría"}</span>
           <span style={{ color: "#6b7280", marginLeft: 12 }}>👥 {participants.length}</span>
           {isAdmin && <span style={{ color: "#fbbf24", marginLeft: 12 }}>👑 Admin</span>}

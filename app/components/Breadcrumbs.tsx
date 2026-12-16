@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation'
 const breadcrumbMap: Record<string, string> = {
   "login": "Iniciar sesión",
   "dashboard": "Dashboard",
-  "jam": "Jam Session",
+  "jam": "Sesiones",
   "explore": "Explorar",
   "user": "Perfil"
 }

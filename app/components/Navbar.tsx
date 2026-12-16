@@ -16,7 +16,7 @@ export default function Navbar() {
       borderBottom: '1px solid rgba(255,255,255,0.1)'
     }}>
       <Link href="/" style={{ color: 'white', fontSize: 20, fontWeight: 'bold', textDecoration: 'none' }}>
-        🎵 Music Collab
+        🎵 Jamses
       </Link>
       <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
         {user ? (

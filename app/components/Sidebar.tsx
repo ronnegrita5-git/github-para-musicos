@@ -16,7 +16,7 @@ export default function Sidebar() {
     }}>
       <nav style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <Link href="/" style={{ color: 'white', textDecoration: 'none' }}>🏠 Inicio</Link>
-        <Link href="/jam" style={{ color: 'white', textDecoration: 'none' }}>🎹 Jam Session</Link>
+        <Link href="/jam" style={{ color: 'white', textDecoration: 'none' }}>🎹 Sesiones</Link>
         <Link href="/explore" style={{ color: 'white', textDecoration: 'none' }}>🔍 Explorar</Link>
         {!user && (
           <Link href="/login" style={{

@@ -87,7 +87,7 @@ export default function UserStatus() {
           fontSize: 13
         }}
       >
-        {isInJamRoom ? '🚪 Salir y cerrar sala' : 'Cerrar sesión'}
+        {isInJamRoom ? '🚪 Salir y cerrar la sesión de música' : 'Cerrar sesión'}
       </button>
     </div>
   );

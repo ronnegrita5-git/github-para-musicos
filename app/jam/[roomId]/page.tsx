@@ -198,7 +198,7 @@ export default function JamRoomPage() {
         localStream = stream
         localStreamRef.current = stream
 
-        setConnectionStatus("Conectando a la sala...")
+        setConnectionStatus("Conectando a la sesión...")
         const ch = supabase.channel(`jam_room_${roomId}`, {
           config: { presence: { key: myId } },
         })
@@ -219,10 +219,10 @@ export default function JamRoomPage() {
           .subscribe(async (status) => {
             if (!active) return
             if (status === "SUBSCRIBED") {
-              setConnectionStatus("En la sala")
+              setConnectionStatus("En la sesión")
               await ch.track({ online_at: new Date().toISOString() })
             } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-              setConnectionStatus("Error de conexión con la sala")
+              setConnectionStatus("Error de conexión con la sesión")
             }
           })
       } catch (err) {
@@ -273,7 +273,7 @@ export default function JamRoomPage() {
   return (
     <div style={{ padding: 30, fontFamily: "Arial", maxWidth: 800, margin: "0 auto" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <h1>🎸 Sala de Jam: {roomId}</h1>
+        <h1>🎸 Sesión de música: {roomId}</h1>
         <Link href="/explore" style={{ color: "#2b8a3e" }}>← Salir</Link>
       </div>
 

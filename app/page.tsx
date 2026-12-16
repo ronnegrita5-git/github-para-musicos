@@ -7,10 +7,11 @@ export default function HomePage() {
   const { user, signOut } = useAuth()
 
   return (
-    <div style={{ minHeight: "100vh", background: "#0a0a0a", color: "white", padding: "20px" }}>
+    <div style={{ minHeight: "100vh", background: "radial-gradient(ellipse at top, rgba(16,185,129,0.18), #0a0a0a 55%)", color: "white", padding: "20px" }}>
       <div style={{ maxWidth: "800px", margin: "0 auto" }}>
-        <h1 style={{ fontSize: 40, marginBottom: 8 }}>🎵 Jam Sessions</h1>
-        <p style={{ color: "#6b7280", marginBottom: 32 }}>Toca música en vivo con músicos de todo el mundo</p>
+        <h1 style={{ fontSize: 60, margin: "32px 0 4px", fontWeight: 800, letterSpacing: -2 }}>🎵 <span style={{ color: "white" }}>Jam</span><span style={{ color: "#10b981" }}>ses</span></h1>
+        <p style={{ color: "#d1d5db", fontSize: 22, margin: "0 0 8px" }}>Sesiones de música en directo</p>
+        <p style={{ color: "#6b7280", marginBottom: 32, maxWidth: 560 }}>Toca con otros músicos y con tu banda, estéis donde estéis.</p>
 
         {user ? (
           <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
@@ -19,10 +20,10 @@ export default function HomePage() {
             </div>
             <div style={{ display: "flex", gap: "12px", flexWrap: "wrap" }}>
               <Link href="/discover" style={{ padding: "12px 24px", background: "#10b981", color: "white", borderRadius: 8, textDecoration: "none", fontWeight: "bold" }}>
-                🎵 Descubrir Jams
+                🎵 Descubrir sesiones
               </Link>
               <Link href="/jam-web" style={{ padding: "12px 24px", background: "#8b5cf6", color: "white", borderRadius: 8, textDecoration: "none", fontWeight: "bold" }}>
-                🎸 Crear/Unirse a Sala
+                🎸 Crear o unirse a una sesión
               </Link>
               <Link href="/midi" style={{ padding: "12px 24px", background: "rgba(251,191,36,0.1)", color: "#fbbf24", borderRadius: 8, textDecoration: "none", fontWeight: "bold", border: "1px solid rgba(251,191,36,0.2)" }}>
                 🎹 MIDI Studio

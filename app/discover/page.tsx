@@ -301,7 +301,7 @@ export default function DiscoverPage() {
           }
         })
 
-      setAudioTest("✅ Conectado a la sala")
+      setAudioTest("✅ Conectado a la sesión")
       return true
     } catch (error) {
       console.error('❌ Error conectando a sala:', error)
@@ -396,7 +396,7 @@ export default function DiscoverPage() {
         gap: "12px"
       }}>
         <div>
-          <h1 style={{ fontSize: 28, margin: 0 }}>🎵 JamTube</h1>
+          <h1 style={{ fontSize: 28, margin: 0 }}>🎵 Jamses</h1>
           <p style={{ color: "#6b7280", margin: 0, fontSize: 14 }}>
             Descubre música en vivo {isListening && `· 🔴 Escuchando ${selectedSession?.name}`}
           </p>
@@ -421,7 +421,7 @@ export default function DiscoverPage() {
               fontWeight: "bold",
               cursor: "pointer"
             }}>
-              🎸 Crear Sala
+              🎸 Crear sesión
             </button>
           </Link>
           {isListening && (
@@ -452,7 +452,7 @@ export default function DiscoverPage() {
       }}>
         <input
           type="text"
-          placeholder="🔍 Buscar salas..."
+          placeholder="🔍 Buscar sesiones..."
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
           style={{
@@ -506,7 +506,7 @@ export default function DiscoverPage() {
       {loading ? (
         <div style={{ textAlign: "center", padding: "60px 0", color: "#6b7280" }}>
           <div style={{ fontSize: 40, marginBottom: 16 }}>🎵</div>
-          <p>Cargando salas...</p>
+          <p>Cargando sesiones...</p>
         </div>
       ) : sessions.length === 0 ? (
         <div style={{ 
@@ -517,8 +517,8 @@ export default function DiscoverPage() {
           borderRadius: 16
         }}>
           <div style={{ fontSize: 48, marginBottom: 16 }}>🎧</div>
-          <p style={{ fontSize: 18 }}>No hay salas públicas activas</p>
-          <p style={{ fontSize: 14 }}>Crea una sala para empezar a tocar</p>
+          <p style={{ fontSize: 18 }}>No hay sesiones públicas activas</p>
+          <p style={{ fontSize: 14 }}>Crea una sesión para empezar a tocar</p>
           <Link href="/jam-web">
             <button style={{
               marginTop: 16,
@@ -530,7 +530,7 @@ export default function DiscoverPage() {
               fontWeight: "bold",
               cursor: "pointer"
             }}>
-              🎸 Crear primera sala
+              🎸 Crear primera sesión
             </button>
           </Link>
         </div>

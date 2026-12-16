@@ -4,8 +4,9 @@ import UserStatus from "./components/UserStatus";
 import Link from "next/link";
 
 export const metadata: Metadata = {
-  title: "GitHub para Músicos",
-  description: "Plataforma de colaboración musical",
+  title: "Jamses · Sesiones de música en directo",
+  description: "Toca en directo con otros músicos y bandas. Crea o únete a una sesión de música.",
+  icons: { icon: "/jamses-icon.svg" },
 };
 
 export default function RootLayout({
@@ -38,7 +39,7 @@ export default function RootLayout({
               color: '#10b981',
               textDecoration: 'none'
             }}>
-              🎵 Music Collab
+              🎵 <span style={{ color: 'white' }}>Jam</span>ses
             </Link>
             <div style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
               <Link href="/" style={{ color: '#9ca3af', textDecoration: 'none' }}>Inicio</Link>

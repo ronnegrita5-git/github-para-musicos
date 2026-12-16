@@ -163,7 +163,7 @@ export default function ProfilePage() {
         borderRight: "1px solid rgba(255,255,255,0.1)"
       }}>
         <div style={{ padding: "0 8px 16px", fontSize: 20, fontWeight: "bold", color: "#10b981" }}>
-          🎵 Music Collab
+          🎵 Jamses
         </div>
         <Link href="/" style={{ padding: "10px 12px", borderRadius: 8, color: "#9ca3af", textDecoration: "none", display: "block" }}>🏠 Inicio</Link>
         <Link href="/explore" style={{ padding: "10px 12px", borderRadius: 8, color: "#9ca3af", textDecoration: "none", display: "block" }}>📁 Proyectos</Link>
