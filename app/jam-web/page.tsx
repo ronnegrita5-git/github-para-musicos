@@ -307,6 +307,43 @@ async function recolectarDiagnostico(pcs: Map<string, RTCPeerConnection>, bajaLa
   return resultado
 }
 
+type Diag = { id: string; conexion: string; tipo: string; rtt: number | null; buffer: number | null; jitter: number | null; perdidos: number }
+
+async function recolectarDiagnostico(pcs: Map<string, RTCPeerConnection>, bajaLatencia: boolean): Promise<Diag[]> {
+  const resultado: Diag[] = []
+  for (const [id, pc] of Array.from(pcs.entries())) {
+    try {
+      if (bajaLatencia !== undefined) {
+        pc.getReceivers().forEach((r: any) => {
+          if (r.track?.kind === 'audio' && 'jitterBufferTarget' in r) {
+            try { r.jitterBufferTarget = bajaLatencia ? 0 : null } catch (e) {}
+          }
+        })
+      }
+      const stats = await pc.getStats()
+      const informes: any[] = []
+      stats.forEach((s: any) => informes.push(s))
+      const par = informes.find(s => s.type === 'candidate-pair' && s.nominated && s.state === 'succeeded')
+        || informes.find(s => s.type === 'candidate-pair' && s.state === 'succeeded')
+      const local = par ? informes.find(s => s.id === par.localCandidateId) : null
+      const remoto = par ? informes.find(s => s.id === par.remoteCandidateId) : null
+      const entrada = informes.find(s => s.type === 'inbound-rtp' && s.kind === 'audio')
+      const tipos = [local?.candidateType, remoto?.candidateType]
+      resultado.push({
+        id,
+        conexion: pc.connectionState,
+        tipo: tipos.includes('relay') ? 'TURN (relevo)' : par ? 'directa' : '—',
+        rtt: par?.currentRoundTripTime != null ? Math.round(par.currentRoundTripTime * 1000) : null,
+        buffer: entrada && entrada.jitterBufferEmittedCount > 0
+          ? Math.round((entrada.jitterBufferDelay / entrada.jitterBufferEmittedCount) * 1000) : null,
+        jitter: entrada?.jitter != null ? Math.round(entrada.jitter * 1000) : null,
+        perdidos: entrada?.packetsLost ?? 0
+      })
+    } catch (e) {}
+  }
+  return resultado
+}
+
 // ============ COMPONENTE PRINCIPAL - PUBLISHER ============
 export default function JamWebPage() {
   const { user } = useAuth()
@@ -339,6 +376,8 @@ export default function JamWebPage() {
   const [requests, setRequests] = useState<any[]>([])
   const [showRequests, setShowRequests] = useState(false)
   const [inactivityWarning, setInactivityWarning] = useState(false)
+  const [diag, setDiag] = useState<Diag[]>([])
+  const [bajaLatencia, setBajaLatencia] = useState(false)
   const [diag, setDiag] = useState<Diag[]>([])
   const [bajaLatencia, setBajaLatencia] = useState(false)
   
@@ -1391,6 +1430,18 @@ export default function JamWebPage() {
   }, [isInRoom, bajaLatencia])
 
   useEffect(() => {
+    if (!isInRoom) { setDiag([]); return }
+    let activo = true
+    const medir = async () => {
+      const d = await recolectarDiagnostico(peerConnectionsRef.current, bajaLatencia)
+      if (activo) setDiag(d)
+    }
+    medir()
+    const t = setInterval(medir, 2000)
+    return () => { activo = false; clearInterval(t) }
+  }, [isInRoom, bajaLatencia])
+
+  useEffect(() => {
     if (view === 'browse') {
       loadPublicSessions()
     }
@@ -1638,6 +1689,25 @@ export default function JamWebPage() {
         </div>
       </div>
 
+
+      {diag.length > 0 && (
+        <div style={{ background: "rgba(255,255,255,0.03)", borderRadius: 8, padding: "12px", border: "1px solid rgba(255,255,255,0.05)", marginTop: "8px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+            <h4 style={{ margin: 0, color: "#10b981", fontSize: 13 }}>📊 Diagnóstico de latencia</h4>
+            <button onClick={() => setBajaLatencia(v => !v)} style={{ padding: "4px 10px", background: bajaLatencia ? "rgba(16,185,129,0.2)" : "rgba(255,255,255,0.05)", color: bajaLatencia ? "#10b981" : "#9ca3af", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 4, cursor: "pointer", fontSize: 12 }}>
+              {bajaLatencia ? "⚡ Búfer mínimo: activado" : "⚡ Búfer mínimo: desactivado"}
+            </button>
+          </div>
+          {diag.map(d => (
+            <div key={d.id} style={{ fontSize: 12, color: "#9ca3af", padding: "2px 0" }}>
+              {d.id.slice(0, 6)} · {d.conexion} · {d.tipo} · ida y vuelta: {d.rtt ?? "—"} ms · búfer: {d.buffer ?? "—"} ms · variación: {d.jitter ?? "—"} ms · perdidos: {d.perdidos}
+            </div>
+          ))}
+          <div style={{ fontSize: 11, color: "#6b7280", marginTop: 4 }}>
+            Retardo aproximado de la red = ida y vuelta ÷ 2 + búfer. No incluye el audio del móvil ni los auriculares.
+          </div>
+        </div>
+      )}
 
       {diag.length > 0 && (
         <div style={{ background: "rgba(255,255,255,0.03)", borderRadius: 8, padding: "12px", border: "1px solid rgba(255,255,255,0.05)", marginTop: "8px" }}>
