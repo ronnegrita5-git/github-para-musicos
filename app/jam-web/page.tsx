@@ -270,6 +270,43 @@ function AudioEffects({ stream }: { stream: MediaStream | null }) {
   )
 }
 
+type Diag = { id: string; conexion: string; tipo: string; rtt: number | null; buffer: number | null; jitter: number | null; perdidos: number }
+
+async function recolectarDiagnostico(pcs: Map<string, RTCPeerConnection>, bajaLatencia: boolean): Promise<Diag[]> {
+  const resultado: Diag[] = []
+  for (const [id, pc] of Array.from(pcs.entries())) {
+    try {
+      if (bajaLatencia !== undefined) {
+        pc.getReceivers().forEach((r: any) => {
+          if (r.track?.kind === 'audio' && 'jitterBufferTarget' in r) {
+            try { r.jitterBufferTarget = bajaLatencia ? 0 : null } catch (e) {}
+          }
+        })
+      }
+      const stats = await pc.getStats()
+      const informes: any[] = []
+      stats.forEach((s: any) => informes.push(s))
+      const par = informes.find(s => s.type === 'candidate-pair' && s.nominated && s.state === 'succeeded')
+        || informes.find(s => s.type === 'candidate-pair' && s.state === 'succeeded')
+      const local = par ? informes.find(s => s.id === par.localCandidateId) : null
+      const remoto = par ? informes.find(s => s.id === par.remoteCandidateId) : null
+      const entrada = informes.find(s => s.type === 'inbound-rtp' && s.kind === 'audio')
+      const tipos = [local?.candidateType, remoto?.candidateType]
+      resultado.push({
+        id,
+        conexion: pc.connectionState,
+        tipo: tipos.includes('relay') ? 'TURN (relevo)' : par ? 'directa' : '—',
+        rtt: par?.currentRoundTripTime != null ? Math.round(par.currentRoundTripTime * 1000) : null,
+        buffer: entrada && entrada.jitterBufferEmittedCount > 0
+          ? Math.round((entrada.jitterBufferDelay / entrada.jitterBufferEmittedCount) * 1000) : null,
+        jitter: entrada?.jitter != null ? Math.round(entrada.jitter * 1000) : null,
+        perdidos: entrada?.packetsLost ?? 0
+      })
+    } catch (e) {}
+  }
+  return resultado
+}
+
 // ============ COMPONENTE PRINCIPAL - PUBLISHER ============
 export default function JamWebPage() {
   const { user } = useAuth()
@@ -295,12 +332,15 @@ export default function JamWebPage() {
   const [isMuted, setIsMuted] = useState(false)
   const [audioTest, setAudioTest] = useState<string>("")
   const [isMonitoring, setIsMonitoring] = useState(false)
+  const [echoCancel, setEchoCancel] = useState(false)
   const [monitorVolume, setMonitorVolume] = useState(1.0)
   const [view, setView] = useState<'browse' | 'room'>('browse')
   const [publicSessions, setPublicSessions] = useState<any[]>([])
   const [requests, setRequests] = useState<any[]>([])
   const [showRequests, setShowRequests] = useState(false)
   const [inactivityWarning, setInactivityWarning] = useState(false)
+  const [diag, setDiag] = useState<Diag[]>([])
+  const [bajaLatencia, setBajaLatencia] = useState(false)
   
   // Refs
   const localStreamRef = useRef<MediaStream | null>(null)
@@ -620,6 +660,24 @@ export default function JamWebPage() {
     setMonitorVolume(newVolume)
     if (monitorGainRef.current) {
       monitorGainRef.current.gain.value = newVolume
+    }
+  }
+
+  const toggleEchoCancel = async () => {
+    const track = localStreamRef.current?.getAudioTracks()[0]
+    if (!track) return
+    const nuevo = !echoCancel
+    try {
+      await track.applyConstraints({
+        echoCancellation: nuevo,
+        noiseSuppression: nuevo,
+        autoGainControl: nuevo
+      })
+      setEchoCancel(nuevo)
+      addMessage("Sistema", nuevo ? "🎙️ Cancelación de eco activada" : "🎼 Cancelación de eco desactivada (modo instrumento)")
+    } catch (error) {
+      console.error('No se pudo cambiar la cancelación de eco:', error)
+      addMessage("Sistema", "⚠️ Tu navegador no permite cambiarlo sin volver a entrar en la sala")
     }
   }
 
@@ -1321,6 +1379,18 @@ export default function JamWebPage() {
   }
 
   useEffect(() => {
+    if (!isInRoom) { setDiag([]); return }
+    let activo = true
+    const medir = async () => {
+      const d = await recolectarDiagnostico(peerConnectionsRef.current, bajaLatencia)
+      if (activo) setDiag(d)
+    }
+    medir()
+    const t = setInterval(medir, 2000)
+    return () => { activo = false; clearInterval(t) }
+  }, [isInRoom, bajaLatencia])
+
+  useEffect(() => {
     if (view === 'browse') {
       loadPublicSessions()
     }
@@ -1466,6 +1536,7 @@ export default function JamWebPage() {
             <>
               <button onClick={toggleMute} style={{ padding: "6px 14px", background: isMuted ? "#ef4444" : "#10b981", color: "white", border: "none", borderRadius: 4, cursor: "pointer", fontSize: 13 }}>{isMuted ? "🔇" : "🎤"}</button>
               <button onClick={toggleMonitoring} style={{ padding: "6px 14px", background: isMonitoring ? "rgba(16,185,129,0.2)" : "rgba(255,255,255,0.05)", color: isMonitoring ? "#10b981" : "#6b7280", border: isMonitoring ? "1px solid #10b981" : "1px solid rgba(255,255,255,0.1)", borderRadius: 4, cursor: "pointer", fontSize: 13 }}>{isMonitoring ? "🎧 Escuchándome" : "🎧 Escucharme"}</button>
+              <button onClick={toggleEchoCancel} style={{ padding: "6px 14px", background: echoCancel ? "rgba(16,185,129,0.2)" : "rgba(255,255,255,0.05)", color: echoCancel ? "#10b981" : "#6b7280", border: echoCancel ? "1px solid #10b981" : "1px solid rgba(255,255,255,0.1)", borderRadius: 4, cursor: "pointer", fontSize: 13 }}>{echoCancel ? "🎙️ Voz (anti-eco)" : "🎼 Instrumento"}</button>
               {isMonitoring && (
                 <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
                   <input type="range" min="0" max="2" step="0.01" value={monitorVolume} onChange={(e) => updateMonitorVolume(parseFloat(e.target.value))} style={{ width: 100, accentColor: "#10b981" }} />
@@ -1567,6 +1638,25 @@ export default function JamWebPage() {
         </div>
       </div>
 
+
+      {diag.length > 0 && (
+        <div style={{ background: "rgba(255,255,255,0.03)", borderRadius: 8, padding: "12px", border: "1px solid rgba(255,255,255,0.05)", marginTop: "8px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+            <h4 style={{ margin: 0, color: "#10b981", fontSize: 13 }}>📊 Diagnóstico de latencia</h4>
+            <button onClick={() => setBajaLatencia(v => !v)} style={{ padding: "4px 10px", background: bajaLatencia ? "rgba(16,185,129,0.2)" : "rgba(255,255,255,0.05)", color: bajaLatencia ? "#10b981" : "#9ca3af", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 4, cursor: "pointer", fontSize: 12 }}>
+              {bajaLatencia ? "⚡ Búfer mínimo: activado" : "⚡ Búfer mínimo: desactivado"}
+            </button>
+          </div>
+          {diag.map(d => (
+            <div key={d.id} style={{ fontSize: 12, color: "#9ca3af", padding: "2px 0" }}>
+              {d.id.slice(0, 6)} · {d.conexion} · {d.tipo} · ida y vuelta: {d.rtt ?? "—"} ms · búfer: {d.buffer ?? "—"} ms · variación: {d.jitter ?? "—"} ms · perdidos: {d.perdidos}
+            </div>
+          ))}
+          <div style={{ fontSize: 11, color: "#6b7280", marginTop: 4 }}>
+            Retardo aproximado de la red = ida y vuelta ÷ 2 + búfer. No incluye el audio del móvil ni los auriculares.
+          </div>
+        </div>
+      )}
 
       <div style={{ display: "flex", flexDirection: "column", height: "300px", background: "rgba(255,255,255,0.03)", borderRadius: 8, border: "1px solid rgba(255,255,255,0.05)", overflow: "hidden", marginTop: "8px" }}>
         <div style={{ padding: "8px 12px", borderBottom: "1px solid rgba(255,255,255,0.05)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
