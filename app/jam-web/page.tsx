@@ -333,6 +333,8 @@ export default function JamWebPage() {
   const [audioTest, setAudioTest] = useState<string>("")
   const [isMonitoring, setIsMonitoring] = useState(false)
   const [echoCancel, setEchoCancel] = useState(false)
+  const [inputVolume, setInputVolume] = useState(1.0)
+  const [outputVolume, setOutputVolume] = useState(1.0)
   const [monitorVolume, setMonitorVolume] = useState(1.0)
   const [view, setView] = useState<'browse' | 'room'>('browse')
   const [publicSessions, setPublicSessions] = useState<any[]>([])
@@ -344,6 +346,10 @@ export default function JamWebPage() {
   
   // Refs
   const localStreamRef = useRef<MediaStream | null>(null)
+  const rawStreamRef = useRef<MediaStream | null>(null)
+  const sendContextRef = useRef<AudioContext | null>(null)
+  const inputGainRef = useRef<GainNode | null>(null)
+  const outputVolumeRef = useRef(1.0)
   const peerConnectionsRef = useRef<Map<string, RTCPeerConnection>>(new Map())
   const channelRef = useRef<any>(null)
   const userIdRef = useRef<string>("")
@@ -504,6 +510,13 @@ export default function JamWebPage() {
     if (localStreamRef.current) {
       localStreamRef.current.getTracks().forEach(t => t.stop())
       localStreamRef.current = null
+      rawStreamRef.current?.getTracks().forEach(t => t.stop())
+      rawStreamRef.current = null
+      inputGainRef.current = null
+      if (sendContextRef.current) {
+        sendContextRef.current.close().catch(() => {})
+        sendContextRef.current = null
+      }
     }
     
     if (heartbeatIntervalRef.current) {
@@ -594,7 +607,29 @@ export default function JamWebPage() {
         video: false
       })
       
-      localStreamRef.current = stream
+      rawStreamRef.current = stream
+      let enviado: MediaStream = stream
+      let ctxEnvio: AudioContext | null = null
+      try {
+        ctxEnvio = new AudioContext({ latencyHint: 'interactive' })
+        await ctxEnvio.resume()
+        if (ctxEnvio.state !== 'running') throw new Error('contexto de audio detenido')
+        const fuente = ctxEnvio.createMediaStreamSource(stream)
+        const ganancia = ctxEnvio.createGain()
+        ganancia.gain.value = inputVolume
+        const destino = ctxEnvio.createMediaStreamDestination()
+        fuente.connect(ganancia)
+        ganancia.connect(destino)
+        sendContextRef.current = ctxEnvio
+        inputGainRef.current = ganancia
+        enviado = destino.stream
+      } catch (e) {
+        console.warn('Sin control de volumen de entrada, se envía el micrófono directo:', e)
+        ctxEnvio?.close().catch(() => {})
+        sendContextRef.current = null
+        inputGainRef.current = null
+      }
+      localStreamRef.current = enviado
       
       const tracks = stream.getAudioTracks()
       if (tracks.length > 0) {
@@ -663,8 +698,19 @@ export default function JamWebPage() {
     }
   }
 
+  const updateInputVolume = (v: number) => {
+    setInputVolume(v)
+    if (inputGainRef.current) inputGainRef.current.gain.value = v
+  }
+
+  const updateOutputVolume = (v: number) => {
+    setOutputVolume(v)
+    outputVolumeRef.current = v
+    audioElementsRef.current.forEach(a => { a.volume = Math.min(1, Math.max(0, v)) })
+  }
+
   const toggleEchoCancel = async () => {
-    const track = localStreamRef.current?.getAudioTracks()[0]
+    const track = (rawStreamRef.current ?? localStreamRef.current)?.getAudioTracks()[0]
     if (!track) return
     const nuevo = !echoCancel
     try {
@@ -713,7 +759,7 @@ export default function JamWebPage() {
       if (!audioEl) {
         audioEl = new Audio()
         audioEl.autoplay = true
-        audioEl.volume = 1.0
+        audioEl.volume = outputVolumeRef.current
         audioElementsRef.current.set(targetId, audioEl)
         console.log('🔊 Nuevo elemento de audio creado para:', targetId)
       }
@@ -1191,7 +1237,7 @@ export default function JamWebPage() {
         if (!audioEl) {
           audioEl = new Audio()
           audioEl.autoplay = true
-          audioEl.volume = 1.0
+          audioEl.volume = outputVolumeRef.current
           audioElementsRef.current.set(fromId, audioEl)
           console.log('🔊 Nuevo elemento de audio creado para:', fromId)
         }
@@ -1537,6 +1583,16 @@ export default function JamWebPage() {
               <button onClick={toggleMute} style={{ padding: "6px 14px", background: isMuted ? "#ef4444" : "#10b981", color: "white", border: "none", borderRadius: 4, cursor: "pointer", fontSize: 13 }}>{isMuted ? "🔇" : "🎤"}</button>
               <button onClick={toggleMonitoring} style={{ padding: "6px 14px", background: isMonitoring ? "rgba(16,185,129,0.2)" : "rgba(255,255,255,0.05)", color: isMonitoring ? "#10b981" : "#6b7280", border: isMonitoring ? "1px solid #10b981" : "1px solid rgba(255,255,255,0.1)", borderRadius: 4, cursor: "pointer", fontSize: 13 }}>{isMonitoring ? "🎧 Escuchándome" : "🎧 Escucharme"}</button>
               <button onClick={toggleEchoCancel} style={{ padding: "6px 14px", background: echoCancel ? "rgba(16,185,129,0.2)" : "rgba(255,255,255,0.05)", color: echoCancel ? "#10b981" : "#6b7280", border: echoCancel ? "1px solid #10b981" : "1px solid rgba(255,255,255,0.1)", borderRadius: 4, cursor: "pointer", fontSize: 13 }}>{echoCancel ? "🎙️ Voz (anti-eco)" : "🎼 Instrumento"}</button>
+              <div style={{ display: "flex", alignItems: "center", gap: "4px" }} title="Volumen de entrada: lo que envías">
+                <span style={{ fontSize: 12 }}>🎤 Entrada</span>
+                <input type="range" min="0" max="2" step="0.01" value={inputVolume} onChange={(e) => updateInputVolume(parseFloat(e.target.value))} style={{ width: 90, accentColor: "#10b981" }} />
+                <span style={{ fontSize: 11, color: "#6b7280", minWidth: 35 }}>{Math.round(inputVolume * 100)}%</span>
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: "4px" }} title="Volumen de salida: lo que oyes de los demás">
+                <span style={{ fontSize: 12 }}>🔊 Salida</span>
+                <input type="range" min="0" max="1" step="0.01" value={outputVolume} onChange={(e) => updateOutputVolume(parseFloat(e.target.value))} style={{ width: 90, accentColor: "#10b981" }} />
+                <span style={{ fontSize: 11, color: "#6b7280", minWidth: 35 }}>{Math.round(outputVolume * 100)}%</span>
+              </div>
               {isMonitoring && (
                 <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
                   <input type="range" min="0" max="2" step="0.01" value={monitorVolume} onChange={(e) => updateMonitorVolume(parseFloat(e.target.value))} style={{ width: 100, accentColor: "#10b981" }} />
