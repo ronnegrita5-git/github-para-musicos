@@ -1472,7 +1472,7 @@ export default function JamWebPage() {
         <p style={{ color: "#6b7280", marginBottom: 20 }}>Encuentra sesiones públicas o crea la tuya</p>
 
         <div style={{ background: "rgba(255,255,255,0.03)", borderRadius: 8, padding: "16px", border: "1px solid rgba(255,255,255,0.05)", marginBottom: "20px" }}>
-          <h3 style={{ margin: "0 0 12px 0", color: "#10b981", fontSize: 16 }}>🎸 Crear nueva Jam</h3>
+          <h3 style={{ margin: "0 0 12px 0", color: "#10b981", fontSize: 16 }}>🎸 Crear nueva sesión</h3>
           
           <div style={{ marginBottom: 8 }}>
             <input type="text" value={roomName} onChange={(e) => setRoomName(e.target.value)} placeholder="Nombre de la sesión" style={{ width: "100%", padding: "10px 14px", borderRadius: 8, border: "1px solid #333", background: "rgba(255,255,255,0.05)", color: "white", fontSize: 14, marginBottom: 8 }} />
@@ -1492,7 +1492,7 @@ export default function JamWebPage() {
             <select value={selectedCategory || ''} onChange={(e) => setSelectedCategory(e.target.value as CategoryKey)} style={{ padding: "8px 12px", borderRadius: 8, border: "1px solid #333", background: "rgba(255,255,255,0.05)", color: "white", flex: 1 }}>
               <option value="">Selecciona categoría</option>
               {Object.entries(CATEGORIES).map(([key, cat]) => (
-                <option key={key} value={key}>{cat.emoji} {cat.name}</option>
+                <option key={key} value={key}>{cat.name}</option>
               ))}
             </select>
             <select value={selectedInstrument} onChange={(e) => setSelectedInstrument(e.target.value)} style={{ padding: "8px 12px", borderRadius: 8, border: "1px solid #333", background: "rgba(255,255,255,0.05)", color: "white", flex: 1 }}>
@@ -1717,7 +1717,7 @@ export default function JamWebPage() {
       <div style={{ display: "flex", flexDirection: "column", height: "300px", background: "rgba(255,255,255,0.03)", borderRadius: 8, border: "1px solid rgba(255,255,255,0.05)", overflow: "hidden", marginTop: "8px" }}>
         <div style={{ padding: "8px 12px", borderBottom: "1px solid rgba(255,255,255,0.05)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <span style={{ color: "#9ca3af", fontWeight: "bold" }}>💬 Chat</span>
-          <span style={{ fontSize: 12, color: "#6b7280" }}>{participants.length} conectados</span>
+          <span style={{ fontSize: 12, color: "#6b7280" }}>{participants.length} {participants.length === 1 ? "conectado" : "conectados"}</span>
         </div>
         <div style={{ flex: 1, padding: "8px 12px", overflowY: "auto", display: "flex", flexDirection: "column", gap: "4px" }}>
           {messages.slice(-50).map((msg) => (
@@ -1734,7 +1734,7 @@ export default function JamWebPage() {
       </div>
 
       <div style={{ marginTop: 12, textAlign: "center", color: "#6b7280", fontSize: 12 }}>
-        💡 {roomId.slice(0, 6)} {isAdmin && '· 🔑 Eres el administrador'}
+        {isAdmin ? '🔑 Eres el administrador de esta sesión' : ''}
       </div>
     </div>
   )
