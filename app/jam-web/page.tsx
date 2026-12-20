@@ -348,6 +348,7 @@ export default function JamWebPage() {
   const [roomId, setRoomId] = useState("")
   const [isInRoom, setIsInRoom] = useState(false)
   const [roomName, setRoomName] = useState("")
+  const [confirmSalida, setConfirmSalida] = useState(false)
   const [visibility, setVisibility] = useState<'public' | 'private'>('public')
   const [isAdmin, setIsAdmin] = useState(false)
   const [selectedCategory, setSelectedCategory] = useState<CategoryKey | null>(null)
@@ -536,8 +537,8 @@ export default function JamWebPage() {
     if (await deleteRoomSilent(id)) loadPublicSessions()
   }
 
-  const leaveRoom = async () => {
-    if (isAdmin && roomId) {
+  const leaveRoom = async (mantenerAbierta: boolean = false) => {
+    if (isAdmin && roomId && !mantenerAbierta) {
       await supabase
         .from('jam_sessions')
         .update({ is_active: false })
@@ -1694,7 +1695,20 @@ export default function JamWebPage() {
               </button>
             </>
           )}
-          <button onClick={leaveRoom} style={{ padding: "6px 14px", background: "rgba(239,68,68,0.15)", color: "#ef4444", border: "1px solid rgba(239,68,68,0.3)", borderRadius: 4, cursor: "pointer", fontSize: 13 }}>✕</button>
+          <button onClick={() => (isAdmin ? setConfirmSalida(true) : leaveRoom())} style={{ padding: "6px 14px", background: "rgba(239,68,68,0.15)", color: "#ef4444", border: "1px solid rgba(239,68,68,0.3)", borderRadius: 4, cursor: "pointer", fontSize: 13 }}>✕ Salir</button>
+          {confirmSalida && (
+            <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.7)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: 20 }}>
+              <div style={{ maxWidth: 380, width: "100%", background: "#161616", border: "1px solid rgba(255,255,255,0.12)", borderRadius: 14, padding: 24, textAlign: "center" }}>
+                <h3 style={{ margin: "0 0 8px", color: "white" }}>¿Qué hacemos con la sesión?</h3>
+                <p style={{ margin: "0 0 20px", color: "#9ca3af", fontSize: 14 }}>Eres el propietario. Si la dejas, sigue abierta para los demás sin ti, y podrás borrarla cuando quieras desde la lista de sesiones.</p>
+                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                  <button onClick={async () => { setConfirmSalida(false); if (await deleteRoomSilent()) leaveRoom() }} style={{ padding: "10px", background: "#ef4444", color: "white", border: "none", borderRadius: 8, cursor: "pointer", fontWeight: "bold" }}>🗑️ Borrar la sesión</button>
+                  <button onClick={() => { setConfirmSalida(false); leaveRoom(true) }} style={{ padding: "10px", background: "rgba(255,255,255,0.08)", color: "white", border: "1px solid rgba(255,255,255,0.15)", borderRadius: 8, cursor: "pointer" }}>🚪 Dejarla abierta (sigue sin mí)</button>
+                  <button onClick={() => setConfirmSalida(false)} style={{ padding: "10px", background: "transparent", color: "#9ca3af", border: "none", cursor: "pointer" }}>Cancelar, seguir en la sesión</button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
