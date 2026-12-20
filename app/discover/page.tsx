@@ -368,16 +368,24 @@ export default function DiscoverPage() {
     }
   }, [])
 
-  // ============ UI ============
-  if (!user) {
-    return (
-      <div style={{ padding: 40, color: "white", textAlign: "center" }}>
-        <p>🔒 Debes iniciar sesión</p>
-        <Link href="/login" style={{ color: "#10b981" }}>Iniciar sesión</Link>
-      </div>
-    )
+  // Jamses: el propietario puede eliminar su sesión desde aquí
+  const borrarSesion = async (session: JamSession) => {
+    if (!user || session.owner_id !== user.id) return
+    if (!confirm('⚠️ ¿Eliminar esta sesión permanentemente?')) return
+    try {
+      if (selectedSession?.id === session.id) stopListening()
+      const { error } = await supabase.from('jam_sessions').delete().eq('id', session.id).eq('owner_id', user.id)
+      if (error) throw error
+      await supabase.from('jam_requests').delete().eq('jam_id', session.id)
+      await supabase.from('jam_members').delete().eq('jam_id', session.id)
+      loadSessions()
+    } catch (e) {
+      console.error('Error eliminando sesión:', e)
+      alert('No se pudo eliminar la sesión')
+    }
   }
 
+  // ============ UI ============
   return (
     <div style={{ 
       minHeight: "100vh", 
@@ -609,7 +617,6 @@ export default function DiscoverPage() {
                   marginBottom: "12px"
                 }}>
                   <span>{getInstrumentEmoji(session.instrument)} {session.instrument || "Sin instrumento"}</span>
-                  <span>👤 {session.participants || 0}</span>
                 </div>
 
                 <button
@@ -631,6 +638,14 @@ export default function DiscoverPage() {
                 >
                   {isSelected ? "⏹ Dejar de escuchar" : "🎧 Escuchar"}
                 </button>
+                {user && session.owner_id === user.id && (
+                  <button
+                    onClick={(e) => { e.stopPropagation(); borrarSesion(session) }}
+                    style={{ width: "100%", marginTop: 8, padding: "8px", background: "rgba(239,68,68,0.15)", color: "#ef4444", border: "1px solid rgba(239,68,68,0.3)", borderRadius: 6, cursor: "pointer", fontSize: 13 }}
+                  >
+                    🗑️ Eliminar mi sesión
+                  </button>
+                )}
               </div>
             )
           })}

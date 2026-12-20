@@ -37,13 +37,16 @@ export default function HomePage() {
             </div>
           </div>
         ) : (
-          <div style={{ display: "flex", gap: "12px" }}>
-            <Link href="/login" style={{ padding: "12px 24px", background: "#10b981", color: "white", borderRadius: 8, textDecoration: "none", fontWeight: "bold" }}>
-              Iniciar sesión
-            </Link>
-            <Link href="/register" style={{ padding: "12px 24px", background: "rgba(255,255,255,0.05)", color: "white", borderRadius: 8, textDecoration: "none", fontWeight: "bold" }}>
-              Registrarse
-            </Link>
+          <div>
+            <div style={{ display: "flex", gap: "12px", flexWrap: "wrap" }}>
+              <Link href="/discover" style={{ padding: "14px 28px", background: "#10b981", color: "white", borderRadius: 8, textDecoration: "none", fontWeight: "bold", fontSize: 16 }}>
+                🎧 Escuchar sesiones en vivo
+              </Link>
+              <Link href="/jam-web" style={{ padding: "14px 28px", background: "rgba(255,255,255,0.05)", color: "white", borderRadius: 8, textDecoration: "none", fontWeight: "bold", fontSize: 16, border: "1px solid rgba(255,255,255,0.1)" }}>
+                🎸 Crear o unirse a una sesión
+              </Link>
+            </div>
+            <p style={{ color: "#6b7280", fontSize: 13, marginTop: 16 }}>Escuchar es libre. Para tocar necesitas una cuenta: entra con el botón de arriba a la derecha.</p>
           </div>
         )}
       </div>

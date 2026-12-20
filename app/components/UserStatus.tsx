@@ -49,8 +49,8 @@ export default function UserStatus() {
   if (!user) {
     return (
       <div style={{ display: 'flex', gap: '8px' }}>
-        <a href="/login" style={{ color: '#10b981', textDecoration: 'none' }}>Iniciar sesión</a>
-        <a href="/register" style={{ color: '#10b981', textDecoration: 'none' }}>Registrarse</a>
+        <a href="/login" style={{ color: '#10b981', textDecoration: 'none', border: '1px solid rgba(16,185,129,0.5)', borderRadius: 6, padding: '4px 12px', fontSize: 13 }}>👤 Entrar</a>
+        <a href="/register" style={{ color: '#9ca3af', textDecoration: 'none', padding: '4px 8px', fontSize: 13 }}>Registrarse</a>
       </div>
     );
   }

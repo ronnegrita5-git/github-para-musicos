@@ -1511,9 +1511,14 @@ export default function JamWebPage() {
 
   if (!user) {
     return (
-      <div style={{ padding: 40, color: "white", textAlign: "center" }}>
-        <p>🔒 Debes iniciar sesión</p>
-        <Link href="/login" style={{ color: "#10b981" }}>Iniciar sesión</Link>
+      <div style={{ padding: 40, color: "white", textAlign: "center", maxWidth: 420, margin: "60px auto" }}>
+        <h2 style={{ marginBottom: 8 }}>🎸 Para tocar necesitas una cuenta</h2>
+        <p style={{ color: "#9ca3af", marginBottom: 24 }}>Puedes escuchar las sesiones en directo sin registrarte.</p>
+        <div style={{ display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap" }}>
+          <Link href="/login" style={{ padding: "10px 22px", background: "#10b981", color: "white", borderRadius: 8, textDecoration: "none", fontWeight: "bold" }}>Iniciar sesión</Link>
+          <Link href="/register" style={{ padding: "10px 22px", background: "rgba(255,255,255,0.05)", color: "white", borderRadius: 8, textDecoration: "none", border: "1px solid rgba(255,255,255,0.1)" }}>Registrarse</Link>
+          <Link href="/discover" style={{ padding: "10px 22px", background: "#8b5cf6", color: "white", borderRadius: 8, textDecoration: "none" }}>🎧 Solo escuchar</Link>
+        </div>
       </div>
     )
   }
