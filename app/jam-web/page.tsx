@@ -270,6 +270,35 @@ function AudioEffects({ stream }: { stream: MediaStream | null }) {
   )
 }
 
+// Jamses: ajustes de baja latencia para Opus (mono, paquetes de 10 ms)
+function optimizarSDP(sdp: string): string {
+  const lineas = sdp.split('\r\n')
+  let pt: string | null = null
+  for (const l of lineas) {
+    const m = l.match(/^a=rtpmap:(\d+) opus\/48000/i)
+    if (m) { pt = m[1]; break }
+  }
+  if (!pt) return sdp
+  const FMTP = `a=fmtp:${pt} minptime=10;useinbandfec=1;usedtx=0;stereo=0;sprop-stereo=0;maxaveragebitrate=96000;maxplaybackrate=48000`
+  const salida: string[] = []
+  let hayFmtp = false
+  for (const l of lineas) {
+    if (l.startsWith(`a=fmtp:${pt} `)) {
+      hayFmtp = true
+      salida.push(FMTP)
+      salida.push('a=ptime:10')
+      continue
+    }
+    if (l === 'a=ptime:20' || l.startsWith('a=ptime:')) continue
+    salida.push(l)
+    if (l.startsWith(`a=rtpmap:${pt} `) && !lineas.some(x => x.startsWith(`a=fmtp:${pt} `))) {
+      salida.push(FMTP)
+      salida.push('a=ptime:10')
+    }
+  }
+  return salida.join('\r\n')
+}
+
 type Diag = { id: string; conexion: string; tipo: string; rtt: number | null; buffer: number | null; jitter: number | null; perdidos: number }
 
 async function recolectarDiagnostico(pcs: Map<string, RTCPeerConnection>, bajaLatencia: boolean): Promise<Diag[]> {
@@ -342,7 +371,7 @@ export default function JamWebPage() {
   const [showRequests, setShowRequests] = useState(false)
   const [inactivityWarning, setInactivityWarning] = useState(false)
   const [diag, setDiag] = useState<Diag[]>([])
-  const [bajaLatencia, setBajaLatencia] = useState(false)
+  const [bajaLatencia, setBajaLatencia] = useState(true)
   
   // Refs
   const localStreamRef = useRef<MediaStream | null>(null)
@@ -602,8 +631,10 @@ export default function JamWebPage() {
           echoCancellation: false,
           noiseSuppression: false,
           autoGainControl: false,
-          sampleRate: 48000
-        },
+          sampleRate: 48000,
+          channelCount: 1,
+          latency: 0
+        } as MediaTrackConstraints,
         video: false
       })
       
@@ -618,6 +649,8 @@ export default function JamWebPage() {
         const ganancia = ctxEnvio.createGain()
         ganancia.gain.value = inputVolume
         const destino = ctxEnvio.createMediaStreamDestination()
+        destino.channelCount = 1
+        destino.channelCountMode = 'explicit'
         fuente.connect(ganancia)
         ganancia.connect(destino)
         sendContextRef.current = ctxEnvio
@@ -764,6 +797,7 @@ export default function JamWebPage() {
         console.log('🔊 Nuevo elemento de audio creado para:', targetId)
       }
       audioEl.srcObject = event.streams[0]
+      try { (event.receiver as any).playoutDelayHint = 0 } catch (e) {}
       audioEl.play().catch(e => console.log('Error playing audio:', e))
       addMessage("Sistema", `🔊 Audio recibido de ${targetId.slice(0, 6)}`)
     }
@@ -833,10 +867,11 @@ export default function JamWebPage() {
       
       const pc = createPeerConnection(targetId)
       
-      const offer = await pc.createOffer({
+      const ofertaBase = await pc.createOffer({
         offerToReceiveAudio: true,
         offerToReceiveVideo: false
       })
+      const offer = { type: ofertaBase.type, sdp: optimizarSDP(ofertaBase.sdp || '') }
       
       console.log('📤 Oferta creada, estableciendo local description...')
       await pc.setLocalDescription(offer)
@@ -1242,6 +1277,7 @@ export default function JamWebPage() {
           console.log('🔊 Nuevo elemento de audio creado para:', fromId)
         }
         audioEl.srcObject = event.streams[0]
+        try { (event.receiver as any).playoutDelayHint = 0 } catch (e) {}
         audioEl.play().catch(e => console.log('Error playing audio:', e))
         addMessage("Sistema", `🔊 Audio recibido de ${fromId.slice(0, 6)}`)
         setAudioTest(`🔊 Escuchando`)
@@ -1286,7 +1322,8 @@ export default function JamWebPage() {
       }
       pendingCandidatesRef.current.set(fromId, [])
       
-      const answer = await pc.createAnswer()
+      const answerBase = await pc.createAnswer()
+      const answer = { type: answerBase.type, sdp: optimizarSDP(answerBase.sdp || '') }
       console.log('📥 Answer creado')
       
       await pc.setLocalDescription(answer)
