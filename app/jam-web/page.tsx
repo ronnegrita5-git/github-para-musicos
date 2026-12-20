@@ -1587,7 +1587,7 @@ export default function JamWebPage() {
                   <div>
                     <div style={{ fontWeight: "bold", color: "white" }}>{session.name || session.id.slice(0, 6)}</div>
                     <div style={{ fontSize: 12, color: "#6b7280" }}>
-                      👤 {session.owner_id?.slice(0, 8) || 'Anónimo'} · 🎵 {session.category || 'Sin categoría'}
+                      {session.owner_id === user?.id ? '👤 Tú' : '👤 Músico'} · 🎵 {session.category || 'Sin categoría'}{session.is_active === false ? ' · ⏸ cerrada' : ''}
                     </div>
                   </div>
                   <div style={{ display: "flex", gap: "6px" }}>
@@ -1602,6 +1602,7 @@ export default function JamWebPage() {
                         🎧 Escuchar
                       </button>
                     )}
+                    {session.is_active !== false && (
                     <button onClick={() => {
                       setRoomId(session.id)
                       setRoomCategory(session.category || 'moderna')
@@ -1610,6 +1611,7 @@ export default function JamWebPage() {
                     }} style={{ padding: "6px 14px", background: "#10b981", color: "white", border: "none", borderRadius: 6, cursor: "pointer", fontSize: 12 }}>
                       Unirse
                     </button>
+                    )}
                     {session.owner_id === user?.id && (
                       <button onClick={() => deleteFromList(session.id)} style={{ padding: "6px 14px", background: "#ef4444", color: "white", border: "none", borderRadius: 6, cursor: "pointer", fontSize: 12 }}>
                         🗑️ Eliminar
