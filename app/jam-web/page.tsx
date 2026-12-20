@@ -352,6 +352,36 @@ export default function JamWebPage() {
   const [isAdmin, setIsAdmin] = useState(false)
   const [selectedCategory, setSelectedCategory] = useState<CategoryKey | null>(null)
   const [selectedInstrument, setSelectedInstrument] = useState<string>("")
+
+  // Jamses: recordar nombre, categoría e instrumento en este dispositivo
+  const [prefsListas, setPrefsListas] = useState(false)
+  useEffect(() => {
+    try {
+      const n = localStorage.getItem('jamses_nombre')
+      const c = localStorage.getItem('jamses_categoria')
+      const i = localStorage.getItem('jamses_instrumento')
+      if (n) setMyName(n)
+      if (c && (c in CATEGORIES)) {
+        setSelectedCategory(c as CategoryKey)
+        if (i && CATEGORIES[c as CategoryKey].instruments.includes(i)) setSelectedInstrument(i)
+      }
+    } catch (e) {}
+    setPrefsListas(true)
+  }, [])
+  useEffect(() => {
+    if (!prefsListas) return
+    if (myName) return
+    const mail = user?.email?.split('@')[0]
+    if (mail) setMyName(mail)
+  }, [prefsListas, user?.email])
+  useEffect(() => {
+    if (!prefsListas) return
+    try {
+      if (myName.trim()) localStorage.setItem('jamses_nombre', myName.trim())
+      if (selectedCategory) localStorage.setItem('jamses_categoria', selectedCategory)
+      if (selectedInstrument) localStorage.setItem('jamses_instrumento', selectedInstrument)
+    } catch (e) {}
+  }, [prefsListas, myName, selectedCategory, selectedInstrument])
   const [roomCategory, setRoomCategory] = useState<string>("")
   
   // Estado de la Jam
