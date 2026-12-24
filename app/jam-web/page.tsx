@@ -299,6 +299,99 @@ function optimizarSDP(sdp: string): string {
   return salida.join('\r\n')
 }
 
+// ============ PISTAS (MEZCLADOR MULTIPISTA) ============
+const TRACK_COLORS = ['#10b981', '#38bdf8', '#f59e0b', '#a78bfa', '#f472b6', '#34d399', '#fb7185', '#60a5fa']
+
+let meterCtx: AudioContext | null = null
+function getMeterCtx(): AudioContext | null {
+  try {
+    if (!meterCtx || meterCtx.state === 'closed') meterCtx = new AudioContext()
+    if (meterCtx.state === 'suspended') meterCtx.resume().catch(() => {})
+    return meterCtx
+  } catch (e) {
+    return null
+  }
+}
+
+function TrackMeter({ getStream, color }: { getStream: () => MediaStream | null, color: string }) {
+  const [nivel, setNivel] = useState(0)
+  const [pico, setPico] = useState(0)
+
+  useEffect(() => {
+    let activo = true
+    let analyser: AnalyserNode | null = null
+    let fuente: MediaStreamAudioSourceNode | null = null
+    let streamActual: MediaStream | null = null
+    let raf = 0
+    let picoVal = 0
+    const datos = new Uint8Array(512)
+
+    const conectar = () => {
+      const s = getStream()
+      if (s === streamActual) return
+      try { fuente?.disconnect() } catch (e) {}
+      fuente = null
+      analyser = null
+      streamActual = s
+      if (!s || s.getAudioTracks().length === 0) return
+      const ctx = getMeterCtx()
+      if (!ctx) return
+      try {
+        const a = ctx.createAnalyser()
+        a.fftSize = 512
+        const f = ctx.createMediaStreamSource(s)
+        f.connect(a)
+        analyser = a
+        fuente = f
+      } catch (e) {
+        analyser = null
+      }
+    }
+
+    const bucle = () => {
+      if (!activo) return
+      conectar()
+      let v = 0
+      const a = analyser as AnalyserNode | null
+      if (a) {
+        a.getByteTimeDomainData(datos)
+        let suma = 0
+        for (let i = 0; i < datos.length; i++) {
+          const x = (datos[i] - 128) / 128
+          suma += x * x
+        }
+        const rms = Math.sqrt(suma / datos.length)
+        const db = 20 * Math.log10(Math.max(rms, 0.00001))
+        v = Math.max(0, Math.min(1, (db + 60) / 60))
+      }
+      picoVal = Math.max(v, picoVal - 0.01)
+      setNivel(v)
+      setPico(picoVal)
+      raf = requestAnimationFrame(bucle)
+    }
+    raf = requestAnimationFrame(bucle)
+
+    return () => {
+      activo = false
+      cancelAnimationFrame(raf)
+      try { fuente?.disconnect() } catch (e) {}
+    }
+  }, [])
+
+  const SEG = 28
+  const encendidos = Math.round(nivel * SEG)
+  const segPico = Math.min(SEG - 1, Math.round(pico * SEG))
+  return (
+    <div style={{ display: 'flex', gap: 2, height: 16, alignItems: 'stretch', flex: 1, minWidth: 100 }}>
+      {Array.from({ length: SEG }).map((_, i) => {
+        const on = i < encendidos || (i === segPico && pico > 0.03)
+        const c = i > SEG * 0.86 ? '#ef4444' : i > SEG * 0.68 ? '#fbbf24' : color
+        return <div key={i} style={{ flex: 1, borderRadius: 1, background: on ? c : 'rgba(255,255,255,0.07)' }} />
+      })}
+    </div>
+  )
+}
+
 type Diag = { id: string; conexion: string; tipo: string; rtt: number | null; buffer: number | null; jitter: number | null; perdidos: number }
 
 async function recolectarDiagnostico(pcs: Map<string, RTCPeerConnection>, bajaLatencia: boolean): Promise<Diag[]> {
@@ -349,6 +442,24 @@ export default function JamWebPage() {
   const [isInRoom, setIsInRoom] = useState(false)
   const [roomName, setRoomName] = useState("")
   const [confirmSalida, setConfirmSalida] = useState(false)
+  const [mezcla, setMezcla] = useState<{ vol: Record<string, number>, mute: Record<string, boolean>, solo: Record<string, boolean> }>({ vol: {}, mute: {}, solo: {} })
+  const mezclaRef = useRef(mezcla)
+
+  // Volumen de cada pista = volumen propio x volumen master; mute y solo
+  const aplicarVolumenes = (m = mezclaRef.current) => {
+    const haySolo = Object.values(m.solo).some(Boolean)
+    audioElementsRef.current.forEach((a, id) => {
+      const suena = haySolo ? !!m.solo[id] : !m.mute[id]
+      const v = suena ? (m.vol[id] ?? 1) * outputVolumeRef.current : 0
+      a.volume = Math.min(1, Math.max(0, v))
+    })
+  }
+  const cambiarMezcla = (f: (m: typeof mezcla) => typeof mezcla) => {
+    const nueva = f(mezclaRef.current)
+    mezclaRef.current = nueva
+    setMezcla(nueva)
+    aplicarVolumenes(nueva)
+  }
   const [visibility, setVisibility] = useState<'public' | 'private'>('public')
   const [isAdmin, setIsAdmin] = useState(false)
   const [selectedCategory, setSelectedCategory] = useState<CategoryKey | null>(null)
@@ -770,7 +881,7 @@ export default function JamWebPage() {
   const updateOutputVolume = (v: number) => {
     setOutputVolume(v)
     outputVolumeRef.current = v
-    audioElementsRef.current.forEach(a => { a.volume = Math.min(1, Math.max(0, v)) })
+    aplicarVolumenes()
   }
 
   const toggleEchoCancel = async () => {
@@ -829,6 +940,7 @@ export default function JamWebPage() {
       }
       audioEl.srcObject = event.streams[0]
       try { (event.receiver as any).playoutDelayHint = 0 } catch (e) {}
+      aplicarVolumenes()
       audioEl.play().catch(e => console.log('Error playing audio:', e))
       addMessage("Sistema", `🔊 Audio recibido de ${targetId.slice(0, 6)}`)
     }
@@ -1309,6 +1421,7 @@ export default function JamWebPage() {
         }
         audioEl.srcObject = event.streams[0]
         try { (event.receiver as any).playoutDelayHint = 0 } catch (e) {}
+        aplicarVolumenes()
         audioEl.play().catch(e => console.log('Error playing audio:', e))
         addMessage("Sistema", `🔊 Audio recibido de ${fromId.slice(0, 6)}`)
         setAudioTest(`🔊 Escuchando`)
@@ -1633,6 +1746,11 @@ export default function JamWebPage() {
     )
   }
 
+  const pistas = participants
+    .filter(p => !p.isListener)
+    .sort((a, b) => (a.id === userIdRef.current ? -1 : 0) - (b.id === userIdRef.current ? -1 : 0))
+  const oyentes = participants.length - pistas.length
+
   return (
     <div style={{ display: "flex", flexDirection: "column", minHeight: "100vh", background: "#0a0a0a", color: "white", padding: "16px", maxWidth: "800px", margin: "0 auto" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px", padding: "12px 16px", background: "rgba(255,255,255,0.03)", borderRadius: 8, border: "1px solid rgba(255,255,255,0.1)", flexWrap: "wrap", gap: "8px" }}>
@@ -1658,16 +1776,6 @@ export default function JamWebPage() {
               <button onClick={toggleMute} style={{ padding: "6px 14px", background: isMuted ? "#ef4444" : "#10b981", color: "white", border: "none", borderRadius: 4, cursor: "pointer", fontSize: 13 }}>{isMuted ? "🔇" : "🎤"}</button>
               <button onClick={toggleMonitoring} style={{ padding: "6px 14px", background: isMonitoring ? "rgba(16,185,129,0.2)" : "rgba(255,255,255,0.05)", color: isMonitoring ? "#10b981" : "#6b7280", border: isMonitoring ? "1px solid #10b981" : "1px solid rgba(255,255,255,0.1)", borderRadius: 4, cursor: "pointer", fontSize: 13 }}>{isMonitoring ? "🎧 Escuchándome" : "🎧 Escucharme"}</button>
               <button onClick={toggleEchoCancel} style={{ padding: "6px 14px", background: echoCancel ? "rgba(16,185,129,0.2)" : "rgba(255,255,255,0.05)", color: echoCancel ? "#10b981" : "#6b7280", border: echoCancel ? "1px solid #10b981" : "1px solid rgba(255,255,255,0.1)", borderRadius: 4, cursor: "pointer", fontSize: 13 }}>{echoCancel ? "🎙️ Voz (anti-eco)" : "🎼 Instrumento"}</button>
-              <div style={{ display: "flex", alignItems: "center", gap: "4px" }} title="Volumen de entrada: lo que envías">
-                <span style={{ fontSize: 12 }}>🎤 Entrada</span>
-                <input type="range" min="0" max="2" step="0.01" value={inputVolume} onChange={(e) => updateInputVolume(parseFloat(e.target.value))} style={{ width: 90, accentColor: "#10b981" }} />
-                <span style={{ fontSize: 11, color: "#6b7280", minWidth: 35 }}>{Math.round(inputVolume * 100)}%</span>
-              </div>
-              <div style={{ display: "flex", alignItems: "center", gap: "4px" }} title="Volumen de salida: lo que oyes de los demás">
-                <span style={{ fontSize: 12 }}>🔊 Salida</span>
-                <input type="range" min="0" max="1" step="0.01" value={outputVolume} onChange={(e) => updateOutputVolume(parseFloat(e.target.value))} style={{ width: 90, accentColor: "#10b981" }} />
-                <span style={{ fontSize: 11, color: "#6b7280", minWidth: 35 }}>{Math.round(outputVolume * 100)}%</span>
-              </div>
               {isMonitoring && (
                 <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
                   <input type="range" min="0" max="2" step="0.01" value={monitorVolume} onChange={(e) => updateMonitorVolume(parseFloat(e.target.value))} style={{ width: 100, accentColor: "#10b981" }} />
@@ -1727,61 +1835,80 @@ export default function JamWebPage() {
         </div>
       )}
 
-      <div style={{ background: "rgba(255,255,255,0.03)", borderRadius: 8, padding: "12px", border: "1px solid rgba(255,255,255,0.05)", marginBottom: "12px" }}>
-        <h3 style={{ margin: "0 0 8px 0", color: "#9ca3af", fontSize: 14 }}>🎵 Participantes</h3>
-        <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-          {participants.map((p) => {
-            const isLocal = p.id === userIdRef.current
-            const hasStream = isLocal && localStreamRef.current !== null
-            const isRemote = !isLocal && peerConnectionsRef.current.has(p.id)
-            
-            return (
-              <div key={p.id} style={{ 
-                display: "flex", 
-                alignItems: "center", 
-                gap: "10px", 
-                padding: "6px 10px", 
-                background: isLocal ? "rgba(16,185,129,0.1)" : "rgba(255,255,255,0.03)", 
-                borderRadius: 6, 
-                border: isLocal ? "1px solid rgba(16,185,129,0.2)" : "1px solid rgba(255,255,255,0.05)" 
-              }}>
-                <span style={{ fontSize: 20 }}>{getInstrumentEmoji(p.instrument)}</span>
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontWeight: isLocal ? "bold" : "normal", color: "white", fontSize: 13 }}>
-                    {p.name} {isLocal && "(tú)"}{p.isAdmin && " 👑"}{p.isListener && " 🎧"}
-                  </div>
-                  <div style={{ fontSize: 11, color: "#6b7280" }}>{p.instrument}</div>
+      {/* Jamses: mezclador multipista, una pista por músico */}
+      <div style={{ background: "#0f0f10", borderRadius: 10, border: "1px solid rgba(255,255,255,0.08)", marginBottom: 12, overflow: "hidden" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 14px", background: "rgba(255,255,255,0.03)", borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
+          <span style={{ fontFamily: "ui-monospace, monospace", fontSize: 12, letterSpacing: 1.5, color: "#9ca3af" }}>PISTAS</span>
+          <span style={{ fontFamily: "ui-monospace, monospace", fontSize: 11, color: "#6b7280" }}>{pistas.length} {pistas.length === 1 ? "pista" : "pistas"}{oyentes > 0 ? ` · 🎧 ${oyentes}` : ""}</span>
+        </div>
+
+        {pistas.map((p, idx) => {
+          const isLocal = p.id === userIdRef.current
+          const color = TRACK_COLORS[idx % TRACK_COLORS.length]
+          const conectado = isLocal || peerConnectionsRef.current.has(p.id)
+          const vol = isLocal ? inputVolume : (mezcla.vol[p.id] ?? 1)
+          const silenciada = isLocal ? isMuted : !!mezcla.mute[p.id]
+          const solo = !isLocal && !!mezcla.solo[p.id]
+          const btn = (activo: boolean, col: string) => ({ width: 28, height: 26, borderRadius: 4, border: "1px solid " + (activo ? col : "rgba(255,255,255,0.12)"), background: activo ? col : "rgba(255,255,255,0.04)", color: activo ? "#000" : "#9ca3af", cursor: "pointer", fontSize: 12, fontWeight: "bold" as const, fontFamily: "ui-monospace, monospace" })
+          return (
+            <div key={p.id} style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", padding: "10px 14px 10px 0", borderBottom: "1px solid rgba(255,255,255,0.05)", opacity: silenciada ? 0.55 : 1 }}>
+              <div style={{ width: 5, alignSelf: "stretch", background: color, borderRadius: "0 3px 3px 0" }} />
+              <div style={{ flex: "1 1 130px", minWidth: 120 }}>
+                <div style={{ fontSize: 13, fontWeight: "bold", color: "white" }}>
+                  <span style={{ fontFamily: "ui-monospace, monospace", color, marginRight: 6 }}>{String(idx + 1).padStart(2, "0")}</span>
+                  {p.name}{isLocal ? " (tú)" : ""}{p.isAdmin ? " 👑" : ""}
                 </div>
-                
-                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                  {isLocal && hasStream && (
-                    <VolumeIndicator stream={localStreamRef.current} label="tú" />
-                  )}
-                  {isRemote && (
-                    <span style={{ fontSize: 11, color: "#10b981" }}>🔊</span>
-                  )}
-                  {isLocal && !hasStream && (
-                    <span style={{ fontSize: 11, color: "#6b7280" }}>⏳</span>
-                  )}
-                  {!isLocal && !isRemote && (
-                    <span style={{ fontSize: 11, color: "#6b7280" }}>⏳</span>
-                  )}
-                  
-                  {p.id !== userIdRef.current && (
-                    <span style={{ 
-                      fontSize: 12, 
-                      color: peerConnectionsRef.current.has(p.id) ? "#10b981" : "#fbbf24"
-                    }}>
-                      {peerConnectionsRef.current.has(p.id) ? "🔗" : "⏳"}
-                    </span>
-                  )}
+                <div style={{ fontSize: 11, color: "#6b7280" }}>
+                  {getInstrumentEmoji(p.instrument)} {p.instrument} · <span style={{ color: conectado ? "#10b981" : "#fbbf24" }}>{isLocal ? "entrada" : conectado ? "conectado" : "conectando…"}</span>
                 </div>
               </div>
-            )
-          })}
+              <div style={{ flex: "2 1 160px", display: "flex", alignItems: "center", minWidth: 120 }}>
+                <TrackMeter
+                  key={p.id}
+                  color={color}
+                  getStream={isLocal ? () => localStreamRef.current : () => ((audioElementsRef.current.get(p.id)?.srcObject as MediaStream | null) ?? null)}
+                />
+              </div>
+              <div style={{ flex: "1.4 1 130px", display: "flex", alignItems: "center", gap: 6, minWidth: 110 }} title={isLocal ? "Volumen de entrada: lo que envías" : "Volumen de esta pista en tu mezcla"}>
+                <input
+                  type="range" min="0" max={isLocal ? 2 : 1} step="0.01" value={vol}
+                  onChange={(e) => {
+                    const v = parseFloat(e.target.value)
+                    if (isLocal) updateInputVolume(v)
+                    else cambiarMezcla(m => ({ ...m, vol: { ...m.vol, [p.id]: v } }))
+                  }}
+                  style={{ flex: 1, accentColor: color }}
+                />
+                <span style={{ fontFamily: "ui-monospace, monospace", fontSize: 11, color: "#9ca3af", minWidth: 38, textAlign: "right" }}>{Math.round(vol * 100)}%</span>
+              </div>
+              <div style={{ display: "flex", gap: 4 }}>
+                <button
+                  title={isLocal ? "Silenciar mi micrófono" : "Silenciar esta pista"}
+                  onClick={() => (isLocal ? toggleMute() : cambiarMezcla(m => ({ ...m, mute: { ...m.mute, [p.id]: !m.mute[p.id] } })))}
+                  style={btn(silenciada, "#ef4444")}
+                >M</button>
+                {!isLocal && (
+                  <button
+                    title="Solo: oír solo esta pista"
+                    onClick={() => cambiarMezcla(m => ({ ...m, solo: { ...m.solo, [p.id]: !m.solo[p.id] } }))}
+                    style={btn(solo, "#fbbf24")}
+                  >S</button>
+                )}
+              </div>
+            </div>
+          )
+        })}
+
+        {/* Master: lo que oyes de todas las pistas */}
+        <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", padding: "10px 14px", background: "rgba(255,255,255,0.03)" }}>
+          <span style={{ fontFamily: "ui-monospace, monospace", fontSize: 12, letterSpacing: 1.5, color: "#9ca3af", flex: "1 1 130px" }}>MASTER</span>
+          <div style={{ flex: "3 1 260px", display: "flex", alignItems: "center", gap: 6 }} title="Volumen de salida: lo que oyes de los demás">
+            <span style={{ fontSize: 12 }}>🔊</span>
+            <input type="range" min="0" max="1" step="0.01" value={outputVolume} onChange={(e) => updateOutputVolume(parseFloat(e.target.value))} style={{ flex: 1, accentColor: "#10b981" }} />
+            <span style={{ fontFamily: "ui-monospace, monospace", fontSize: 11, color: "#9ca3af", minWidth: 38, textAlign: "right" }}>{Math.round(outputVolume * 100)}%</span>
+          </div>
         </div>
       </div>
-
 
       {diag.length > 0 && (
         <div style={{ background: "rgba(255,255,255,0.03)", borderRadius: 8, padding: "12px", border: "1px solid rgba(255,255,255,0.05)", marginTop: "8px" }}>
