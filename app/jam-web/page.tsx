@@ -445,6 +445,16 @@ export default function JamWebPage() {
   const [mezcla, setMezcla] = useState<{ vol: Record<string, number>, mute: Record<string, boolean>, solo: Record<string, boolean> }>({ vol: {}, mute: {}, solo: {} })
   const mezclaRef = useRef(mezcla)
 
+  // Jamses: metrónomo compartido (tempo común, clic generado en local)
+  const [metro, setMetro] = useState({ bpm: 100, beats: 4, running: false })
+  const [metroVol, setMetroVol] = useState(0.6)
+  const [metroMute, setMetroMute] = useState(false)
+  const [metroBeat, setMetroBeat] = useState(-1)
+  const metroRef = useRef({ bpm: 100, beats: 4, running: false })
+  const metroVolRef = useRef(0.6)
+  const metroMuteRef = useRef(false)
+  const metroCtxRef = useRef<AudioContext | null>(null)
+
   // Volumen de cada pista = volumen propio x volumen master; mute y solo
   const aplicarVolumenes = (m = mezclaRef.current) => {
     const haySolo = Object.values(m.solo).some(Boolean)
@@ -765,6 +775,76 @@ export default function JamWebPage() {
       window.removeEventListener('beforeunload', handleBeforeUnload)
     }
   }, [isAdmin, roomId, user?.id])
+
+  const enviarMetro = (m: { bpm: number, beats: number, running: boolean }) => {
+    try {
+      channelRef.current?.send({ type: 'broadcast', event: 'metronome', payload: m })
+    } catch (e) {}
+  }
+  const cambiarMetro = (cambio: Partial<{ bpm: number, beats: number, running: boolean }>) => {
+    if (!isAdmin) return
+    const nuevo = { ...metroRef.current, ...cambio }
+    nuevo.bpm = Math.max(30, Math.min(300, Math.round(nuevo.bpm)))
+    metroRef.current = nuevo
+    setMetro(nuevo)
+    enviarMetro(nuevo)
+  }
+
+  // Motor del metrónomo: planifica los clics con el reloj de audio
+  useEffect(() => {
+    if (!metro.running || !isInRoom) { setMetroBeat(-1); return }
+    let ctx = metroCtxRef.current
+    try {
+      if (!ctx || ctx.state === 'closed') {
+        ctx = new AudioContext({ latencyHint: 'interactive' })
+        metroCtxRef.current = ctx
+      }
+      ctx.resume().catch(() => {})
+    } catch (e) { return }
+    const c = ctx as AudioContext
+    let beat = 0
+    let proximo = c.currentTime + 0.1
+    const clic = (t: number, acento: boolean) => {
+      const o = c.createOscillator()
+      const g = c.createGain()
+      o.frequency.value = acento ? 1600 : 1000
+      const v = metroMuteRef.current ? 0 : metroVolRef.current
+      g.gain.setValueAtTime(0.0001, t)
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0001, v), t + 0.002)
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05)
+      o.connect(g); g.connect(c.destination)
+      o.start(t); o.stop(t + 0.06)
+    }
+    const timer = setInterval(() => {
+      while (proximo < c.currentTime + 0.12) {
+        const m = metroRef.current
+        const n = beat % Math.max(1, m.beats)
+        clic(proximo, n === 0)
+        const espera = Math.max(0, (proximo - c.currentTime) * 1000)
+        const nn = n
+        setTimeout(() => setMetroBeat(nn), espera)
+        proximo += 60 / m.bpm
+        beat++
+      }
+    }, 25)
+    return () => clearInterval(timer)
+  }, [metro.running, isInRoom])
+
+  // El administrador reenvía el estado cada pocos segundos (para quien entra tarde)
+  useEffect(() => {
+    if (!isInRoom || !isAdmin) return
+    const t = setInterval(() => enviarMetro(metroRef.current), 4000)
+    return () => clearInterval(t)
+  }, [isInRoom, isAdmin])
+
+  // Al salir de la sesión, el metrónomo se para
+  useEffect(() => {
+    if (!isInRoom) {
+      const parado = { ...metroRef.current, running: false }
+      metroRef.current = parado
+      setMetro(parado)
+    }
+  }, [isInRoom])
 
   const startLocalStream = async () => {
     try {
@@ -1341,6 +1421,16 @@ export default function JamWebPage() {
         addMessage(payload.user, payload.text)
         registerActivity()
       })
+      .on('broadcast', { event: 'metronome' }, ({ payload }) => {
+        if (!payload || typeof payload.bpm !== 'number') return
+        const m = {
+          bpm: Math.max(30, Math.min(300, Math.round(payload.bpm))),
+          beats: Math.max(1, Math.min(12, Math.round(payload.beats || 4))),
+          running: !!payload.running
+        }
+        metroRef.current = m
+        setMetro(m)
+      })
       .subscribe(async (status) => {
         console.log('📡 Estado del canal:', status)
         
@@ -1898,6 +1988,51 @@ export default function JamWebPage() {
             </div>
           )
         })}
+
+        {/* Pista de metrónomo */}
+        <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", padding: "10px 14px 10px 0", borderBottom: "1px solid rgba(255,255,255,0.05)", opacity: metroMute ? 0.55 : 1 }}>
+          <div style={{ width: 5, alignSelf: "stretch", background: "#fbbf24", borderRadius: "0 3px 3px 0" }} />
+          <div style={{ flex: "1 1 130px", minWidth: 120 }}>
+            <div style={{ fontSize: 13, fontWeight: "bold", color: "white" }}>🥁 Metrónomo</div>
+            <div style={{ fontSize: 11, color: "#6b7280" }}>{metro.running ? "en marcha" : "parado"} · {isAdmin ? "lo controlas tú" : "lo controla el administrador"}</div>
+          </div>
+          <div style={{ flex: "2 1 160px", display: "flex", alignItems: "center", gap: 6, minWidth: 120 }}>
+            {Array.from({ length: metro.beats }).map((_, i) => (
+              <div key={i} style={{ flex: 1, height: 16, borderRadius: 2, background: metro.running && metroBeat === i ? (i === 0 ? "#ef4444" : "#fbbf24") : "rgba(255,255,255,0.07)" }} />
+            ))}
+          </div>
+          <div style={{ flex: "1.4 1 130px", display: "flex", alignItems: "center", gap: 6, minWidth: 110 }} title="Volumen del metrónomo (solo lo oyes tú)">
+            <input type="range" min="0" max="1" step="0.01" value={metroVol} onChange={(e) => { const v = parseFloat(e.target.value); setMetroVol(v); metroVolRef.current = v }} style={{ flex: 1, accentColor: "#fbbf24" }} />
+            <span style={{ fontFamily: "ui-monospace, monospace", fontSize: 11, color: "#9ca3af", minWidth: 38, textAlign: "right" }}>{Math.round(metroVol * 100)}%</span>
+          </div>
+          <div style={{ display: "flex", gap: 4 }}>
+            <button title="Silenciar el metrónomo (solo para ti)" onClick={() => { const v = !metroMute; setMetroMute(v); metroMuteRef.current = v }} style={{ width: 28, height: 26, borderRadius: 4, border: "1px solid " + (metroMute ? "#ef4444" : "rgba(255,255,255,0.12)"), background: metroMute ? "#ef4444" : "rgba(255,255,255,0.04)", color: metroMute ? "#000" : "#9ca3af", cursor: "pointer", fontSize: 12, fontWeight: "bold", fontFamily: "ui-monospace, monospace" }}>M</button>
+          </div>
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "8px 14px", borderBottom: "1px solid rgba(255,255,255,0.05)", fontFamily: "ui-monospace, monospace", fontSize: 12, color: "#9ca3af" }}>
+          <span>TEMPO</span>
+          {isAdmin && <button onClick={() => cambiarMetro({ bpm: metro.bpm - 1 })} style={{ width: 26, height: 26, borderRadius: 4, border: "1px solid rgba(255,255,255,0.12)", background: "rgba(255,255,255,0.04)", color: "white", cursor: "pointer" }}>−</button>}
+          {isAdmin ? (
+            <input type="number" min={30} max={300} value={metro.bpm} onChange={(e) => { const n = parseInt(e.target.value); if (!isNaN(n)) cambiarMetro({ bpm: n }) }} style={{ width: 62, padding: "4px 6px", borderRadius: 4, border: "1px solid #333", background: "rgba(255,255,255,0.05)", color: "white", textAlign: "center" }} />
+          ) : (
+            <span style={{ color: "white", minWidth: 40, textAlign: "center" }}>{metro.bpm}</span>
+          )}
+          {isAdmin && <button onClick={() => cambiarMetro({ bpm: metro.bpm + 1 })} style={{ width: 26, height: 26, borderRadius: 4, border: "1px solid rgba(255,255,255,0.12)", background: "rgba(255,255,255,0.04)", color: "white", cursor: "pointer" }}>+</button>}
+          <span>BPM</span>
+          <span style={{ marginLeft: 8 }}>COMPÁS</span>
+          {isAdmin ? (
+            <select value={metro.beats} onChange={(e) => cambiarMetro({ beats: parseInt(e.target.value) })} style={{ padding: "4px 6px", borderRadius: 4, border: "1px solid #333", background: "#161616", color: "white" }}>
+              {[2, 3, 4, 5, 6, 7, 8].map(n => <option key={n} value={n}>{n}/4</option>)}
+            </select>
+          ) : (
+            <span style={{ color: "white" }}>{metro.beats}/4</span>
+          )}
+          {isAdmin && (
+            <button onClick={() => cambiarMetro({ running: !metro.running })} style={{ marginLeft: "auto", padding: "5px 16px", borderRadius: 4, border: "none", background: metro.running ? "#ef4444" : "#fbbf24", color: "#000", cursor: "pointer", fontWeight: "bold" }}>
+              {metro.running ? "■ Parar" : "▶ Iniciar"}
+            </button>
+          )}
+        </div>
 
         {/* Master: lo que oyes de todas las pistas */}
         <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", padding: "10px 14px", background: "rgba(255,255,255,0.03)" }}>
