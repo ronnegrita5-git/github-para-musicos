@@ -1717,15 +1717,39 @@ export default function JamWebPage() {
   }, [view, user?.id])
 
   if (!user) {
+    const visibles = publicSessions.filter(s => s.is_active !== false && s.visibility !== 'private')
     return (
-      <div style={{ padding: 40, color: "white", textAlign: "center", maxWidth: 420, margin: "60px auto" }}>
-        <h2 style={{ marginBottom: 8 }}>🎸 Para tocar necesitas una cuenta</h2>
-        <p style={{ color: "#9ca3af", marginBottom: 24 }}>Puedes escuchar las sesiones en directo sin registrarte.</p>
-        <div style={{ display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap" }}>
-          <Link href="/login" style={{ padding: "10px 22px", background: "#10b981", color: "white", borderRadius: 8, textDecoration: "none", fontWeight: "bold" }}>Iniciar sesión</Link>
-          <Link href="/register" style={{ padding: "10px 22px", background: "rgba(255,255,255,0.05)", color: "white", borderRadius: 8, textDecoration: "none", border: "1px solid rgba(255,255,255,0.1)" }}>Registrarse</Link>
-          <Link href="/discover" style={{ padding: "10px 22px", background: "#8b5cf6", color: "white", borderRadius: 8, textDecoration: "none" }}>🎧 Solo escuchar</Link>
+      <div style={{ display: "flex", flexDirection: "column", minHeight: "100vh", background: "#0a0a0a", color: "white", padding: "20px", maxWidth: "800px", margin: "0 auto" }}>
+        <h1 style={{ fontSize: 32, marginBottom: 8 }}>🎵 Sesiones de música</h1>
+        <p style={{ color: "#6b7280", marginBottom: 20 }}>Escucha las sesiones públicas en directo, sin necesidad de cuenta.</p>
+
+        <div style={{ background: "rgba(251,191,36,0.08)", border: "1px solid rgba(251,191,36,0.2)", borderRadius: 10, padding: "14px 16px", marginBottom: 20, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
+          <span style={{ color: "#d1d5db", fontSize: 14 }}>🎸 Para tocar en una sesión o crear la tuya necesitas una cuenta.</span>
+          <div style={{ display: "flex", gap: 8 }}>
+            <Link href="/login" style={{ padding: "8px 18px", background: "#10b981", color: "white", borderRadius: 8, textDecoration: "none", fontWeight: "bold", fontSize: 14 }}>Iniciar sesión</Link>
+            <Link href="/register" style={{ padding: "8px 18px", background: "rgba(255,255,255,0.05)", color: "white", borderRadius: 8, textDecoration: "none", border: "1px solid rgba(255,255,255,0.1)", fontSize: 14 }}>Registrarse</Link>
+          </div>
         </div>
+
+        <h3 style={{ margin: "0 0 12px 0", color: "#9ca3af", fontSize: 16 }}>🌍 Sesiones públicas en vivo</h3>
+        {visibles.length === 0 ? (
+          <p style={{ color: "#6b7280" }}>No hay sesiones públicas activas ahora mismo.</p>
+        ) : (
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            {visibles.map((session) => (
+              <div key={session.id} style={{ background: "rgba(255,255,255,0.03)", borderRadius: 8, padding: "12px 16px", border: "1px solid rgba(255,255,255,0.05)", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+                <div>
+                  <div style={{ fontWeight: "bold", color: "white" }}>{session.name || session.id.slice(0, 6)}</div>
+                  <div style={{ fontSize: 12, color: "#6b7280" }}>🎵 {session.category || 'Sin categoría'}</div>
+                </div>
+                <div style={{ display: "flex", gap: 6 }}>
+                  <Link href="/discover" style={{ padding: "6px 14px", background: "#8b5cf6", color: "white", borderRadius: 6, textDecoration: "none", fontSize: 12 }}>🎧 Escuchar</Link>
+                  <Link href="/login" style={{ padding: "6px 14px", background: "rgba(16,185,129,0.15)", color: "#10b981", border: "1px solid rgba(16,185,129,0.3)", borderRadius: 6, textDecoration: "none", fontSize: 12 }}>Unirse (requiere cuenta)</Link>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     )
   }
