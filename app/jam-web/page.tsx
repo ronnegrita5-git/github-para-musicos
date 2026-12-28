@@ -442,6 +442,9 @@ export default function JamWebPage() {
   const [isInRoom, setIsInRoom] = useState(false)
   const [roomName, setRoomName] = useState("")
   const [confirmSalida, setConfirmSalida] = useState(false)
+  const [menuAdmin, setMenuAdmin] = useState(false)
+  const [chatAbierto, setChatAbierto] = useState(true)
+  const [diagAbierto, setDiagAbierto] = useState(false)
   const [mezcla, setMezcla] = useState<{ vol: Record<string, number>, mute: Record<string, boolean>, solo: Record<string, boolean> }>({ vol: {}, mute: {}, solo: {} })
   const mezclaRef = useRef(mezcla)
 
@@ -1843,71 +1846,56 @@ export default function JamWebPage() {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", minHeight: "100vh", background: "#0a0a0a", color: "white", padding: "16px", maxWidth: "800px", margin: "0 auto" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px", padding: "12px 16px", background: "rgba(255,255,255,0.03)", borderRadius: 8, border: "1px solid rgba(255,255,255,0.1)", flexWrap: "wrap", gap: "8px" }}>
-        <div>
-          <span style={{ color: "#10b981", fontWeight: "bold" }}>🎵 {roomName || 'Sesión'}</span>
-          <span style={{ color: "#fbbf24", marginLeft: 12 }}>{roomCategory ? CATEGORIES[roomCategory as CategoryKey]?.name || roomCategory : "Sin categoría"}</span>
-          <span style={{ color: "#6b7280", marginLeft: 12 }}>👥 {participants.length}</span>
-          {isAdmin && <span style={{ color: "#fbbf24", marginLeft: 12 }}>👑 Admin</span>}
+      {/* Jamses: cabecera de la sesión */}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12, padding: "10px 14px", background: "#0f0f10", borderRadius: 10, border: "1px solid rgba(255,255,255,0.08)", flexWrap: "wrap", gap: 8, position: "relative" }}>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <span style={{ width: 9, height: 9, borderRadius: "50%", background: audioTest?.includes("✅") || audioTest?.includes("🔊") ? "#10b981" : "#fbbf24", boxShadow: "0 0 8px " + (audioTest?.includes("✅") || audioTest?.includes("🔊") ? "#10b981" : "#fbbf24") }} />
+            <span style={{ fontSize: 16, fontWeight: "bold", color: "white", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 260 }}>{roomName || publicSessions.find(s => s.id === roomId)?.name || "Sesión"}</span>
+            {isAdmin && <span style={{ fontFamily: "ui-monospace, monospace", fontSize: 10, letterSpacing: 1, padding: "2px 6px", borderRadius: 4, background: "rgba(251,191,36,0.15)", color: "#fbbf24" }}>ADMIN</span>}
+          </div>
+          <div style={{ fontFamily: "ui-monospace, monospace", fontSize: 11, color: "#6b7280", marginTop: 3 }}>
+            {roomCategory ? (CATEGORIES[roomCategory as CategoryKey]?.name || roomCategory).replace(/^\S+\s/, "") : "Sin categoría"} · {pistas.length} {pistas.length === 1 ? "músico" : "músicos"}{oyentes > 0 ? ` · ${oyentes} ${oyentes === 1 ? "oyente" : "oyentes"}` : ""}{audioTest ? ` · ${audioTest.replace(/^\S+\s/, "")}` : ""}
+          </div>
+        </div>
+        <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
           {inactivityWarning && isAdmin && (
-            <span style={{ marginLeft: 12, color: "#ef4444", fontSize: 12, fontWeight: "bold" }}>⚠️ Cierre por inactividad</span>
+            <span style={{ color: "#ef4444", fontSize: 12, fontWeight: "bold" }}>⚠️ Cierre por inactividad</span>
           )}
-          <span style={{ marginLeft: 12, fontSize: 12, color: audioTest?.includes("✅") ? "#10b981" : "#ef4444" }}>{audioTest}</span>
-          {isMonitoring && <span style={{ marginLeft: 12, fontSize: 12, color: "#10b981" }}>🔊 {Math.round(monitorVolume * 100)}%</span>}
           {isAdmin && requests.length > 0 && (
-            <button onClick={() => setShowRequests(!showRequests)} style={{ marginLeft: 12, padding: "2px 10px", background: "#fbbf24", color: "black", border: "none", borderRadius: 12, cursor: "pointer", fontSize: 11 }}>
+            <button onClick={() => setShowRequests(!showRequests)} style={{ padding: "4px 10px", background: "#fbbf24", color: "black", border: "none", borderRadius: 12, cursor: "pointer", fontSize: 12, fontWeight: "bold" }}>
               📩 {requests.length}
             </button>
           )}
-        </div>
-        <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
-          {(
-            <>
-              <button onClick={toggleMute} style={{ padding: "6px 14px", background: isMuted ? "#ef4444" : "#10b981", color: "white", border: "none", borderRadius: 4, cursor: "pointer", fontSize: 13 }}>{isMuted ? "🔇" : "🎤"}</button>
-              <button onClick={toggleMonitoring} style={{ padding: "6px 14px", background: isMonitoring ? "rgba(16,185,129,0.2)" : "rgba(255,255,255,0.05)", color: isMonitoring ? "#10b981" : "#6b7280", border: isMonitoring ? "1px solid #10b981" : "1px solid rgba(255,255,255,0.1)", borderRadius: 4, cursor: "pointer", fontSize: 13 }}>{isMonitoring ? "🎧 Escuchándome" : "🎧 Escucharme"}</button>
-              <button onClick={toggleEchoCancel} style={{ padding: "6px 14px", background: echoCancel ? "rgba(16,185,129,0.2)" : "rgba(255,255,255,0.05)", color: echoCancel ? "#10b981" : "#6b7280", border: echoCancel ? "1px solid #10b981" : "1px solid rgba(255,255,255,0.1)", borderRadius: 4, cursor: "pointer", fontSize: 13 }}>{echoCancel ? "🎙️ Voz (anti-eco)" : "🎼 Instrumento"}</button>
-              {isMonitoring && (
-                <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
-                  <input type="range" min="0" max="2" step="0.01" value={monitorVolume} onChange={(e) => updateMonitorVolume(parseFloat(e.target.value))} style={{ width: 100, accentColor: "#10b981" }} />
-                  <span style={{ fontSize: 11, color: "#6b7280", minWidth: 35 }}>{Math.round(monitorVolume * 100)}%</span>
-                </div>
-              )}
-            </>
-          )}
           {isAdmin && (
-            <>
-              <button 
-                onClick={deleteRoom} 
-                style={{ padding: "6px 14px", background: "#ef4444", color: "white", border: "none", borderRadius: 4, cursor: "pointer", fontSize: 12, fontWeight: "bold" }}
-              >
-                🗑️ Eliminar
-              </button>
-              <button 
-                onClick={() => {
-                  registerActivity()
-                  addMessage("Sistema", "🔄 Actividad registrada")
-                }} 
-                style={{ padding: "6px 14px", background: "rgba(16,185,129,0.1)", color: "#10b981", border: "1px solid rgba(16,185,129,0.2)", borderRadius: 4, cursor: "pointer", fontSize: 12 }}
-              >
-                🔄 Mantener activa
-              </button>
-            </>
-          )}
-          <button onClick={() => (isAdmin ? setConfirmSalida(true) : leaveRoom())} style={{ padding: "6px 14px", background: "rgba(239,68,68,0.15)", color: "#ef4444", border: "1px solid rgba(239,68,68,0.3)", borderRadius: 4, cursor: "pointer", fontSize: 13 }}>✕ Salir</button>
-          {confirmSalida && (
-            <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.7)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: 20 }}>
-              <div style={{ maxWidth: 380, width: "100%", background: "#161616", border: "1px solid rgba(255,255,255,0.12)", borderRadius: 14, padding: 24, textAlign: "center" }}>
-                <h3 style={{ margin: "0 0 8px", color: "white" }}>¿Qué hacemos con la sesión?</h3>
-                <p style={{ margin: "0 0 20px", color: "#9ca3af", fontSize: 14 }}>Eres el propietario. Si la dejas, sigue abierta para los demás sin ti, y podrás borrarla cuando quieras desde la lista de sesiones.</p>
-                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                  <button onClick={async () => { setConfirmSalida(false); if (await deleteRoomSilent()) leaveRoom() }} style={{ padding: "10px", background: "#ef4444", color: "white", border: "none", borderRadius: 8, cursor: "pointer", fontWeight: "bold" }}>🗑️ Borrar la sesión</button>
-                  <button onClick={() => { setConfirmSalida(false); leaveRoom(true) }} style={{ padding: "10px", background: "rgba(255,255,255,0.08)", color: "white", border: "1px solid rgba(255,255,255,0.15)", borderRadius: 8, cursor: "pointer" }}>🚪 Dejarla abierta (sigue sin mí)</button>
-                  <button onClick={() => setConfirmSalida(false)} style={{ padding: "10px", background: "transparent", color: "#9ca3af", border: "none", cursor: "pointer" }}>Cancelar, seguir en la sesión</button>
-                </div>
-              </div>
+            <div style={{ position: "relative" }}>
+              <button title="Opciones de la sesión" onClick={() => setMenuAdmin(v => !v)} style={{ width: 34, height: 32, borderRadius: 6, border: "1px solid rgba(255,255,255,0.12)", background: "rgba(255,255,255,0.04)", color: "white", cursor: "pointer", fontSize: 18, lineHeight: 1 }}>⋯</button>
+              {menuAdmin && (
+                <>
+                  <div onClick={() => setMenuAdmin(false)} style={{ position: "fixed", inset: 0, zIndex: 900 }} />
+                  <div style={{ position: "absolute", right: 0, top: 38, zIndex: 901, minWidth: 210, background: "#161616", border: "1px solid rgba(255,255,255,0.12)", borderRadius: 10, padding: 6, boxShadow: "0 8px 24px rgba(0,0,0,0.5)" }}>
+                    <button onClick={() => { setMenuAdmin(false); registerActivity(); addMessage("Sistema", "🔄 Actividad registrada") }} style={{ display: "block", width: "100%", textAlign: "left", padding: "9px 12px", background: "transparent", color: "white", border: "none", borderRadius: 6, cursor: "pointer", fontSize: 13 }}>🔄 Mantener activa</button>
+                    <button onClick={() => { setMenuAdmin(false); deleteRoom() }} style={{ display: "block", width: "100%", textAlign: "left", padding: "9px 12px", background: "transparent", color: "#ef4444", border: "none", borderRadius: 6, cursor: "pointer", fontSize: 13 }}>🗑️ Eliminar sesión…</button>
+                  </div>
+                </>
+              )}
             </div>
           )}
+          <button onClick={() => (isAdmin ? setConfirmSalida(true) : leaveRoom())} style={{ padding: "6px 14px", height: 32, background: "rgba(239,68,68,0.15)", color: "#ef4444", border: "1px solid rgba(239,68,68,0.3)", borderRadius: 6, cursor: "pointer", fontSize: 13, fontWeight: "bold" }}>Salir</button>
         </div>
+        {confirmSalida && (
+          <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.7)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: 20 }}>
+            <div style={{ maxWidth: 380, width: "100%", background: "#161616", border: "1px solid rgba(255,255,255,0.12)", borderRadius: 14, padding: 24, textAlign: "center" }}>
+              <h3 style={{ margin: "0 0 8px", color: "white" }}>¿Qué hacemos con la sesión?</h3>
+              <p style={{ margin: "0 0 20px", color: "#9ca3af", fontSize: 14 }}>Eres el propietario. Si la dejas, sigue abierta para los demás sin ti, y podrás borrarla cuando quieras desde la lista de sesiones.</p>
+              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                <button onClick={async () => { setConfirmSalida(false); if (await deleteRoomSilent()) leaveRoom() }} style={{ padding: "10px", background: "#ef4444", color: "white", border: "none", borderRadius: 8, cursor: "pointer", fontWeight: "bold" }}>🗑️ Borrar la sesión</button>
+                <button onClick={() => { setConfirmSalida(false); leaveRoom(true) }} style={{ padding: "10px", background: "rgba(255,255,255,0.08)", color: "white", border: "1px solid rgba(255,255,255,0.15)", borderRadius: 8, cursor: "pointer" }}>🚪 Dejarla abierta (sigue sin mí)</button>
+                <button onClick={() => setConfirmSalida(false)} style={{ padding: "10px", background: "transparent", color: "#9ca3af", border: "none", cursor: "pointer" }}>Cancelar, seguir en la sesión</button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {isAdmin && showRequests && requests.length > 0 && (
@@ -2046,46 +2034,86 @@ export default function JamWebPage() {
       </div>
 
       {diag.length > 0 && (
-        <div style={{ background: "rgba(255,255,255,0.03)", borderRadius: 8, padding: "12px", border: "1px solid rgba(255,255,255,0.05)", marginTop: "8px" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-            <h4 style={{ margin: 0, color: "#10b981", fontSize: 13 }}>📊 Diagnóstico de latencia</h4>
-            <button onClick={() => setBajaLatencia(v => !v)} style={{ padding: "4px 10px", background: bajaLatencia ? "rgba(16,185,129,0.2)" : "rgba(255,255,255,0.05)", color: bajaLatencia ? "#10b981" : "#9ca3af", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 4, cursor: "pointer", fontSize: 12 }}>
-              {bajaLatencia ? "⚡ Búfer mínimo: activado" : "⚡ Búfer mínimo: desactivado"}
-            </button>
-          </div>
-          {diag.map(d => (
-            <div key={d.id} style={{ fontSize: 12, color: "#9ca3af", padding: "2px 0" }}>
-              {d.id.slice(0, 6)} · {d.conexion} · {d.tipo} · ida y vuelta: {d.rtt ?? "—"} ms · búfer: {d.buffer ?? "—"} ms · variación: {d.jitter ?? "—"} ms · perdidos: {d.perdidos}
+        <div style={{ background: "#0f0f10", borderRadius: 10, border: "1px solid rgba(255,255,255,0.08)", marginTop: 8, overflow: "hidden" }}>
+          <button onClick={() => setDiagAbierto(v => !v)} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", padding: "8px 14px", background: "rgba(255,255,255,0.03)", border: "none", color: "#9ca3af", cursor: "pointer" }}>
+            <span style={{ fontFamily: "ui-monospace, monospace", fontSize: 12, letterSpacing: 1.5 }}>DIAGNÓSTICO</span>
+            <span style={{ fontFamily: "ui-monospace, monospace", fontSize: 11, color: "#6b7280" }}>
+              {diag.length > 0 && diag[0].rtt != null ? `${diag[0].rtt} ms · ` : ""}{diagAbierto ? "▲" : "▼"}
+            </span>
+          </button>
+          {diagAbierto && (
+            <div style={{ padding: 12 }}>
+              <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8 }}>
+                <button onClick={() => setBajaLatencia(v => !v)} style={{ padding: "4px 10px", background: bajaLatencia ? "rgba(16,185,129,0.2)" : "rgba(255,255,255,0.05)", color: bajaLatencia ? "#10b981" : "#9ca3af", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 4, cursor: "pointer", fontSize: 12 }}>
+                  {bajaLatencia ? "⚡ Búfer mínimo: activado" : "⚡ Búfer mínimo: desactivado"}
+                </button>
+              </div>
+              {diag.map(d => (
+                <div key={d.id} style={{ fontFamily: "ui-monospace, monospace", fontSize: 11, color: "#9ca3af", padding: "2px 0" }}>
+                  {d.id.slice(0, 6)} · {d.conexion} · {d.tipo} · ida y vuelta: {d.rtt ?? "—"} ms · búfer: {d.buffer ?? "—"} ms · variación: {d.jitter ?? "—"} ms · perdidos: {d.perdidos}
+                </div>
+              ))}
+              <div style={{ fontSize: 11, color: "#6b7280", marginTop: 4 }}>
+                Retardo aproximado de la red = ida y vuelta ÷ 2 + búfer. No incluye el audio del móvil ni los auriculares.
+              </div>
             </div>
-          ))}
-          <div style={{ fontSize: 11, color: "#6b7280", marginTop: 4 }}>
-            Retardo aproximado de la red = ida y vuelta ÷ 2 + búfer. No incluye el audio del móvil ni los auriculares.
-          </div>
+          )}
         </div>
       )}
 
-      <div style={{ display: "flex", flexDirection: "column", height: "300px", background: "rgba(255,255,255,0.03)", borderRadius: 8, border: "1px solid rgba(255,255,255,0.05)", overflow: "hidden", marginTop: "8px" }}>
-        <div style={{ padding: "8px 12px", borderBottom: "1px solid rgba(255,255,255,0.05)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <span style={{ color: "#9ca3af", fontWeight: "bold" }}>💬 Chat</span>
-          <span style={{ fontSize: 12, color: "#6b7280" }}>{participants.length} {participants.length === 1 ? "conectado" : "conectados"}</span>
-        </div>
-        <div style={{ flex: 1, padding: "8px 12px", overflowY: "auto", display: "flex", flexDirection: "column", gap: "4px" }}>
-          {messages.slice(-50).map((msg) => (
-            <div key={msg.id} style={{ padding: "4px 10px", background: msg.user === "Sistema" ? "rgba(16,185,129,0.05)" : "rgba(255,255,255,0.03)", borderRadius: 6, fontSize: 13 }}>
-              <span style={{ color: msg.user === "Sistema" ? "#10b981" : "#6b7280", fontWeight: "bold" }}>{msg.user === "Sistema" ? "📢 " : msg.user}:</span>
-              <span style={{ color: "white", marginLeft: 4 }}>{msg.text}</span>
+      {/* Chat plegable */}
+      <div style={{ display: "flex", flexDirection: "column", background: "#0f0f10", borderRadius: 10, border: "1px solid rgba(255,255,255,0.08)", overflow: "hidden", marginTop: 8 }}>
+        <button onClick={() => setChatAbierto(v => !v)} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 14px", background: "rgba(255,255,255,0.03)", border: "none", color: "#9ca3af", cursor: "pointer" }}>
+          <span style={{ fontFamily: "ui-monospace, monospace", fontSize: 12, letterSpacing: 1.5 }}>CHAT</span>
+          <span style={{ fontFamily: "ui-monospace, monospace", fontSize: 11, color: "#6b7280" }}>{messages.filter(m => m.user !== "Sistema").length} mensajes · {chatAbierto ? "▲" : "▼"}</span>
+        </button>
+        {chatAbierto && (
+          <>
+            <div style={{ height: 180, padding: "8px 12px", overflowY: "auto", display: "flex", flexDirection: "column", gap: 4 }}>
+              {messages.slice(-50).map((msg) => (
+                <div key={msg.id} style={{ padding: "4px 10px", background: msg.user === "Sistema" ? "rgba(16,185,129,0.05)" : "rgba(255,255,255,0.03)", borderRadius: 6, fontSize: 13 }}>
+                  <span style={{ color: msg.user === "Sistema" ? "#10b981" : "#6b7280", fontWeight: "bold" }}>{msg.user === "Sistema" ? "📢 " : msg.user}:</span>
+                  <span style={{ color: "white", marginLeft: 4 }}>{msg.text}</span>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
-        <div style={{ display: "flex", padding: "8px 12px", borderTop: "1px solid rgba(255,255,255,0.05)", gap: "8px" }}>
-          <input type="text" value={inputMessage} onChange={(e) => setInputMessage(e.target.value)} onKeyPress={(e) => e.key === "Enter" && sendMessage()} placeholder="Mensaje..." style={{ flex: 1, padding: "8px 12px", borderRadius: 6, border: "1px solid #333", background: "rgba(255,255,255,0.05)", color: "white", fontSize: 14 }} />
-          <button onClick={sendMessage} style={{ padding: "8px 16px", background: "#10b981", color: "white", border: "none", borderRadius: 6, cursor: "pointer", fontWeight: "bold" }}>Enviar</button>
-        </div>
+            <div style={{ display: "flex", padding: "8px 12px", borderTop: "1px solid rgba(255,255,255,0.05)", gap: 8 }}>
+              <input type="text" value={inputMessage} onChange={(e) => setInputMessage(e.target.value)} onKeyPress={(e) => e.key === "Enter" && sendMessage()} placeholder="Mensaje..." style={{ flex: 1, padding: "8px 12px", borderRadius: 6, border: "1px solid #333", background: "rgba(255,255,255,0.05)", color: "white", fontSize: 14 }} />
+              <button onClick={sendMessage} style={{ padding: "8px 16px", background: "#10b981", color: "white", border: "none", borderRadius: 6, cursor: "pointer", fontWeight: "bold" }}>Enviar</button>
+            </div>
+          </>
+        )}
       </div>
 
-      <div style={{ marginTop: 12, textAlign: "center", color: "#6b7280", fontSize: 12 }}>
-        {isAdmin ? '🔑 Eres el administrador de esta sesión' : ''}
+      {/* Barra de controles fija */}
+      <div style={{ position: "sticky", bottom: 8, zIndex: 50, marginTop: 12, padding: "10px 14px", background: "rgba(15,15,16,0.96)", border: "1px solid rgba(255,255,255,0.12)", borderRadius: 14, boxShadow: "0 -4px 20px rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center", gap: 14, flexWrap: "wrap" }}>
+        <button onClick={toggleMute} title={isMuted ? "Activar micrófono" : "Silenciar micrófono"} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2, width: 64, height: 58, borderRadius: 12, border: "1px solid " + (isMuted ? "#ef4444" : "#10b981"), background: isMuted ? "rgba(239,68,68,0.2)" : "rgba(16,185,129,0.2)", color: isMuted ? "#ef4444" : "#10b981", cursor: "pointer", justifyContent: "center" }}>
+          <span style={{ fontSize: 22, lineHeight: 1 }}>{isMuted ? "🔇" : "🎤"}</span>
+          <span style={{ fontFamily: "ui-monospace, monospace", fontSize: 10, letterSpacing: 1 }}>{isMuted ? "MUTE" : "MIC"}</span>
+        </button>
+
+        <button onClick={toggleMonitoring} title="Oírte a ti mismo en tus auriculares" style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2, width: 78, height: 58, borderRadius: 12, border: "1px solid " + (isMonitoring ? "#10b981" : "rgba(255,255,255,0.12)"), background: isMonitoring ? "rgba(16,185,129,0.2)" : "rgba(255,255,255,0.04)", color: isMonitoring ? "#10b981" : "#9ca3af", cursor: "pointer", justifyContent: "center" }}>
+          <span style={{ fontSize: 20, lineHeight: 1 }}>🎧</span>
+          <span style={{ fontFamily: "ui-monospace, monospace", fontSize: 10, letterSpacing: 1 }}>{isMonitoring ? "OYÉNDOME" : "ESCUCHARME"}</span>
+        </button>
+
+        <div style={{ display: "flex", flexDirection: "column", gap: 3 }} title="Instrumento: sin filtros. Voz: con cancelación de eco y ruido">
+          <div style={{ display: "flex", borderRadius: 8, overflow: "hidden", border: "1px solid rgba(255,255,255,0.12)" }}>
+            <button onClick={() => { if (echoCancel) toggleEchoCancel() }} style={{ padding: "8px 12px", border: "none", background: !echoCancel ? "#10b981" : "rgba(255,255,255,0.04)", color: !echoCancel ? "#000" : "#9ca3af", cursor: "pointer", fontSize: 12, fontWeight: "bold" }}>🎼 Instrumento</button>
+            <button onClick={() => { if (!echoCancel) toggleEchoCancel() }} style={{ padding: "8px 12px", border: "none", background: echoCancel ? "#10b981" : "rgba(255,255,255,0.04)", color: echoCancel ? "#000" : "#9ca3af", cursor: "pointer", fontSize: 12, fontWeight: "bold" }}>🎙️ Voz</button>
+          </div>
+          <span style={{ fontFamily: "ui-monospace, monospace", fontSize: 10, color: "#6b7280", textAlign: "center" }}>{echoCancel ? "anti-eco activado" : "sin filtros"}</span>
+        </div>
+
+        {isMonitoring && (
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }} title="Volumen de tu propio sonido">
+            <span style={{ fontFamily: "ui-monospace, monospace", fontSize: 10, color: "#9ca3af" }}>MONITOR</span>
+            <input type="range" min="0" max="2" step="0.01" value={monitorVolume} onChange={(e) => updateMonitorVolume(parseFloat(e.target.value))} style={{ width: 90, accentColor: "#10b981" }} />
+            <span style={{ fontFamily: "ui-monospace, monospace", fontSize: 11, color: "#9ca3af", minWidth: 34 }}>{Math.round(monitorVolume * 100)}%</span>
+          </div>
+        )}
       </div>
+
     </div>
   )
 }
