@@ -313,7 +313,7 @@ function getMeterCtx(): AudioContext | null {
   }
 }
 
-function TrackMeter({ getStream, color }: { getStream: () => MediaStream | null, color: string }) {
+function TrackMeter({ getStream, color, alto = 16 }: { getStream: () => MediaStream | null, color: string, alto?: number }) {
   const [nivel, setNivel] = useState(0)
   const [pico, setPico] = useState(0)
 
@@ -382,7 +382,7 @@ function TrackMeter({ getStream, color }: { getStream: () => MediaStream | null,
   const encendidos = Math.round(nivel * SEG)
   const segPico = Math.min(SEG - 1, Math.round(pico * SEG))
   return (
-    <div style={{ display: 'flex', gap: 2, height: 16, alignItems: 'stretch', flex: 1, minWidth: 100 }}>
+    <div style={{ display: 'flex', gap: 2, height: alto, alignItems: 'stretch', flex: 1, minWidth: 100 }}>
       {Array.from({ length: SEG }).map((_, i) => {
         const on = i < encendidos || (i === segPico && pico > 0.03)
         const c = i > SEG * 0.86 ? '#ef4444' : i > SEG * 0.68 ? '#fbbf24' : color
@@ -1843,9 +1843,16 @@ export default function JamWebPage() {
     .filter(p => !p.isListener)
     .sort((a, b) => (a.id === userIdRef.current ? -1 : 0) - (b.id === userIdRef.current ? -1 : 0))
   const oyentes = participants.length - pistas.length
+  const mensajesChat = messages.filter(m => m.user !== "Sistema")
+  const ultimoAviso = messages.filter(m => m.user === "Sistema").slice(-1)[0]
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", minHeight: "100vh", background: "#0a0a0a", color: "white", padding: "16px", maxWidth: "800px", margin: "0 auto" }}>
+    <div style={{ display: "flex", flexDirection: "column", minHeight: "100vh", background: "#0a0a0a", color: "white", padding: "16px", maxWidth: "1200px", margin: "0 auto" }}>
+      <style>{`
+        .jm-grid { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+        @media (min-width: 980px) { .jm-grid { grid-template-columns: minmax(0, 1fr) 340px; align-items: start; } }
+        .jm-fader { height: 26px; cursor: pointer; }
+      `}</style>
       {/* Jamses: cabecera de la sesión */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12, padding: "10px 14px", background: "#0f0f10", borderRadius: 10, border: "1px solid rgba(255,255,255,0.08)", flexWrap: "wrap", gap: 8, position: "relative" }}>
         <div style={{ minWidth: 0 }}>
@@ -1913,9 +1920,60 @@ export default function JamWebPage() {
         </div>
       )}
 
-      {/* Jamses: mezclador multipista, una pista por músico */}
-      <div style={{ background: "#0f0f10", borderRadius: 10, border: "1px solid rgba(255,255,255,0.08)", marginBottom: 12, overflow: "hidden" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 14px", background: "rgba(255,255,255,0.03)", borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
+      <div className="jm-grid">
+      <div style={{ minWidth: 0 }}>
+      {/* Jamses: mezclador multipista (estilo estudio) */}
+      <div style={{ background: "#0d0d0e", backgroundImage: "linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px)", backgroundSize: "24px 24px", borderRadius: 12, border: "1px solid rgba(255,255,255,0.12)", overflow: "hidden" }}>
+
+        {/* Transporte: tempo, compás y metrónomo */}
+        <div style={{ display: "flex", alignItems: "center", gap: 18, flexWrap: "wrap", padding: "12px 16px", background: "rgba(0,0,0,0.45)", borderBottom: "1px solid rgba(255,255,255,0.1)", opacity: metroMute ? 0.8 : 1 }}>
+          <div>
+            <div style={{ fontFamily: "ui-monospace, monospace", fontSize: 10, letterSpacing: 1.5, color: "#6b7280" }}>TEMPO</div>
+            <div style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
+              {isAdmin ? (
+                <input type="number" min={30} max={300} value={metro.bpm} onChange={(e) => { const n = parseInt(e.target.value); if (!isNaN(n)) cambiarMetro({ bpm: n }) }} style={{ width: 84, padding: "0 4px", background: "transparent", border: "none", borderBottom: "1px solid rgba(251,191,36,0.4)", color: "#fbbf24", fontFamily: "ui-monospace, monospace", fontSize: 34, fontWeight: "bold" }} />
+              ) : (
+                <span style={{ fontFamily: "ui-monospace, monospace", fontSize: 34, fontWeight: "bold", color: "#fbbf24" }}>{metro.bpm}</span>
+              )}
+              <span style={{ fontFamily: "ui-monospace, monospace", fontSize: 11, color: "#6b7280" }}>BPM</span>
+            </div>
+          </div>
+          {isAdmin && (
+            <div style={{ display: "flex", gap: 4 }}>
+              <button onClick={() => cambiarMetro({ bpm: metro.bpm - 1 })} style={{ width: 30, height: 30, borderRadius: 6, border: "1px solid rgba(255,255,255,0.15)", background: "rgba(255,255,255,0.05)", color: "white", cursor: "pointer", fontSize: 16 }}>−</button>
+              <button onClick={() => cambiarMetro({ bpm: metro.bpm + 1 })} style={{ width: 30, height: 30, borderRadius: 6, border: "1px solid rgba(255,255,255,0.15)", background: "rgba(255,255,255,0.05)", color: "white", cursor: "pointer", fontSize: 16 }}>+</button>
+            </div>
+          )}
+          <div>
+            <div style={{ fontFamily: "ui-monospace, monospace", fontSize: 10, letterSpacing: 1.5, color: "#6b7280" }}>COMPÁS</div>
+            {isAdmin ? (
+              <select value={metro.beats} onChange={(e) => cambiarMetro({ beats: parseInt(e.target.value) })} style={{ padding: "4px 6px", borderRadius: 6, border: "1px solid #333", background: "#161616", color: "white", fontFamily: "ui-monospace, monospace", fontSize: 16 }}>
+                {[2, 3, 4, 5, 6, 7, 8].map(n => <option key={n} value={n}>{n}/4</option>)}
+              </select>
+            ) : (
+              <div style={{ fontFamily: "ui-monospace, monospace", fontSize: 22, color: "white" }}>{metro.beats}/4</div>
+            )}
+          </div>
+          <div style={{ flex: "1 1 150px", display: "flex", gap: 6, alignItems: "center" }}>
+            {Array.from({ length: metro.beats }).map((_, i) => (
+              <div key={i} style={{ flex: 1, height: 28, borderRadius: 4, background: metro.running && metroBeat === i ? (i === 0 ? "#ef4444" : "#fbbf24") : "rgba(255,255,255,0.07)", boxShadow: metro.running && metroBeat === i ? "0 0 12px " + (i === 0 ? "#ef4444" : "#fbbf24") : "none" }} />
+            ))}
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }} title="Volumen del metrónomo (solo lo oyes tú)">
+            <span style={{ fontSize: 14 }}>🥁</span>
+            <input className="jm-fader" type="range" min="0" max="1" step="0.01" value={metroVol} onChange={(e) => { const v = parseFloat(e.target.value); setMetroVol(v); metroVolRef.current = v }} style={{ width: 90, accentColor: "#fbbf24" }} />
+            <button title="Silenciar el metrónomo (solo para ti)" onClick={() => { const v = !metroMute; setMetroMute(v); metroMuteRef.current = v }} style={{ width: 28, height: 26, borderRadius: 4, border: "1px solid " + (metroMute ? "#ef4444" : "rgba(255,255,255,0.12)"), background: metroMute ? "#ef4444" : "rgba(255,255,255,0.04)", color: metroMute ? "#000" : "#9ca3af", cursor: "pointer", fontSize: 12, fontWeight: "bold", fontFamily: "ui-monospace, monospace" }}>M</button>
+          </div>
+          {isAdmin ? (
+            <button onClick={() => cambiarMetro({ running: !metro.running })} style={{ padding: "10px 22px", borderRadius: 8, border: "none", background: metro.running ? "#ef4444" : "#fbbf24", color: "#000", cursor: "pointer", fontWeight: "bold", fontSize: 14 }}>
+              {metro.running ? "■ PARAR" : "▶ INICIAR"}
+            </button>
+          ) : (
+            <span style={{ fontFamily: "ui-monospace, monospace", fontSize: 11, color: metro.running ? "#fbbf24" : "#6b7280" }}>{metro.running ? "● EN MARCHA" : "○ PARADO"}</span>
+          )}
+        </div>
+
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 16px", background: "rgba(255,255,255,0.03)", borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
           <span style={{ fontFamily: "ui-monospace, monospace", fontSize: 12, letterSpacing: 1.5, color: "#9ca3af" }}>PISTAS</span>
           <span style={{ fontFamily: "ui-monospace, monospace", fontSize: 11, color: "#6b7280" }}>{pistas.length} {pistas.length === 1 ? "pista" : "pistas"}{oyentes > 0 ? ` · 🎧 ${oyentes}` : ""}</span>
         </div>
@@ -1927,28 +1985,30 @@ export default function JamWebPage() {
           const vol = isLocal ? inputVolume : (mezcla.vol[p.id] ?? 1)
           const silenciada = isLocal ? isMuted : !!mezcla.mute[p.id]
           const solo = !isLocal && !!mezcla.solo[p.id]
-          const btn = (activo: boolean, col: string) => ({ width: 28, height: 26, borderRadius: 4, border: "1px solid " + (activo ? col : "rgba(255,255,255,0.12)"), background: activo ? col : "rgba(255,255,255,0.04)", color: activo ? "#000" : "#9ca3af", cursor: "pointer", fontSize: 12, fontWeight: "bold" as const, fontFamily: "ui-monospace, monospace" })
+          const btn = (activo: boolean, col: string) => ({ width: 34, height: 32, borderRadius: 6, border: "1px solid " + (activo ? col : "rgba(255,255,255,0.15)"), background: activo ? col : "rgba(255,255,255,0.05)", color: activo ? "#000" : "#9ca3af", cursor: "pointer", fontSize: 13, fontWeight: "bold" as const, fontFamily: "ui-monospace, monospace" })
           return (
-            <div key={p.id} style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", padding: "10px 14px 10px 0", borderBottom: "1px solid rgba(255,255,255,0.05)", opacity: silenciada ? 0.55 : 1 }}>
-              <div style={{ width: 5, alignSelf: "stretch", background: color, borderRadius: "0 3px 3px 0" }} />
-              <div style={{ flex: "1 1 130px", minWidth: 120 }}>
-                <div style={{ fontSize: 13, fontWeight: "bold", color: "white" }}>
-                  <span style={{ fontFamily: "ui-monospace, monospace", color, marginRight: 6 }}>{String(idx + 1).padStart(2, "0")}</span>
+            <div key={p.id} style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap", padding: "14px 16px 14px 0", borderBottom: "1px solid rgba(255,255,255,0.06)", opacity: silenciada ? 0.55 : 1 }}>
+              <div style={{ width: 6, alignSelf: "stretch", background: color, borderRadius: "0 3px 3px 0", boxShadow: "0 0 10px " + color + "66" }} />
+              <div style={{ flex: "1 1 150px", minWidth: 130 }}>
+                <div style={{ fontSize: 15, fontWeight: "bold", color: "white" }}>
+                  <span style={{ fontFamily: "ui-monospace, monospace", color, marginRight: 8 }}>{String(idx + 1).padStart(2, "0")}</span>
                   {p.name}{isLocal ? " (tú)" : ""}{p.isAdmin ? " 👑" : ""}
                 </div>
-                <div style={{ fontSize: 11, color: "#6b7280" }}>
-                  {getInstrumentEmoji(p.instrument)} {p.instrument} · <span style={{ color: conectado ? "#10b981" : "#fbbf24" }}>{isLocal ? "entrada" : conectado ? "conectado" : "conectando…"}</span>
+                <div style={{ fontFamily: "ui-monospace, monospace", fontSize: 11, color: "#9ca3af", marginTop: 3 }}>
+                  {getInstrumentEmoji(p.instrument)} {String(p.instrument).toUpperCase()} · <span style={{ color: conectado ? "#10b981" : "#fbbf24" }}>{isLocal ? "ENTRADA" : conectado ? "CONECTADO" : "CONECTANDO…"}</span>
                 </div>
               </div>
-              <div style={{ flex: "2 1 160px", display: "flex", alignItems: "center", minWidth: 120 }}>
+              <div style={{ flex: "2 1 180px", display: "flex", alignItems: "center", minWidth: 130 }}>
                 <TrackMeter
                   key={p.id}
                   color={color}
+                  alto={26}
                   getStream={isLocal ? () => localStreamRef.current : () => ((audioElementsRef.current.get(p.id)?.srcObject as MediaStream | null) ?? null)}
                 />
               </div>
-              <div style={{ flex: "1.4 1 130px", display: "flex", alignItems: "center", gap: 6, minWidth: 110 }} title={isLocal ? "Volumen de entrada: lo que envías" : "Volumen de esta pista en tu mezcla"}>
+              <div style={{ flex: "1.4 1 150px", display: "flex", alignItems: "center", gap: 8, minWidth: 120 }} title={isLocal ? "Volumen de entrada: lo que envías" : "Volumen de esta pista en tu mezcla"}>
                 <input
+                  className="jm-fader"
                   type="range" min="0" max={isLocal ? 2 : 1} step="0.01" value={vol}
                   onChange={(e) => {
                     const v = parseFloat(e.target.value)
@@ -1957,9 +2017,9 @@ export default function JamWebPage() {
                   }}
                   style={{ flex: 1, accentColor: color }}
                 />
-                <span style={{ fontFamily: "ui-monospace, monospace", fontSize: 11, color: "#9ca3af", minWidth: 38, textAlign: "right" }}>{Math.round(vol * 100)}%</span>
+                <span style={{ fontFamily: "ui-monospace, monospace", fontSize: 12, color: "#d1d5db", minWidth: 42, textAlign: "right" }}>{Math.round(vol * 100)}%</span>
               </div>
-              <div style={{ display: "flex", gap: 4 }}>
+              <div style={{ display: "flex", gap: 6 }}>
                 <button
                   title={isLocal ? "Silenciar mi micrófono" : "Silenciar esta pista"}
                   onClick={() => (isLocal ? toggleMute() : cambiarMezcla(m => ({ ...m, mute: { ...m.mute, [p.id]: !m.mute[p.id] } })))}
@@ -1977,60 +2037,49 @@ export default function JamWebPage() {
           )
         })}
 
-        {/* Pista de metrónomo */}
-        <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", padding: "10px 14px 10px 0", borderBottom: "1px solid rgba(255,255,255,0.05)", opacity: metroMute ? 0.55 : 1 }}>
-          <div style={{ width: 5, alignSelf: "stretch", background: "#fbbf24", borderRadius: "0 3px 3px 0" }} />
-          <div style={{ flex: "1 1 130px", minWidth: 120 }}>
-            <div style={{ fontSize: 13, fontWeight: "bold", color: "white" }}>🥁 Metrónomo</div>
-            <div style={{ fontSize: 11, color: "#6b7280" }}>{metro.running ? "en marcha" : "parado"} · {isAdmin ? "lo controlas tú" : "lo controla el administrador"}</div>
-          </div>
-          <div style={{ flex: "2 1 160px", display: "flex", alignItems: "center", gap: 6, minWidth: 120 }}>
-            {Array.from({ length: metro.beats }).map((_, i) => (
-              <div key={i} style={{ flex: 1, height: 16, borderRadius: 2, background: metro.running && metroBeat === i ? (i === 0 ? "#ef4444" : "#fbbf24") : "rgba(255,255,255,0.07)" }} />
-            ))}
-          </div>
-          <div style={{ flex: "1.4 1 130px", display: "flex", alignItems: "center", gap: 6, minWidth: 110 }} title="Volumen del metrónomo (solo lo oyes tú)">
-            <input type="range" min="0" max="1" step="0.01" value={metroVol} onChange={(e) => { const v = parseFloat(e.target.value); setMetroVol(v); metroVolRef.current = v }} style={{ flex: 1, accentColor: "#fbbf24" }} />
-            <span style={{ fontFamily: "ui-monospace, monospace", fontSize: 11, color: "#9ca3af", minWidth: 38, textAlign: "right" }}>{Math.round(metroVol * 100)}%</span>
-          </div>
-          <div style={{ display: "flex", gap: 4 }}>
-            <button title="Silenciar el metrónomo (solo para ti)" onClick={() => { const v = !metroMute; setMetroMute(v); metroMuteRef.current = v }} style={{ width: 28, height: 26, borderRadius: 4, border: "1px solid " + (metroMute ? "#ef4444" : "rgba(255,255,255,0.12)"), background: metroMute ? "#ef4444" : "rgba(255,255,255,0.04)", color: metroMute ? "#000" : "#9ca3af", cursor: "pointer", fontSize: 12, fontWeight: "bold", fontFamily: "ui-monospace, monospace" }}>M</button>
-          </div>
-        </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "8px 14px", borderBottom: "1px solid rgba(255,255,255,0.05)", fontFamily: "ui-monospace, monospace", fontSize: 12, color: "#9ca3af" }}>
-          <span>TEMPO</span>
-          {isAdmin && <button onClick={() => cambiarMetro({ bpm: metro.bpm - 1 })} style={{ width: 26, height: 26, borderRadius: 4, border: "1px solid rgba(255,255,255,0.12)", background: "rgba(255,255,255,0.04)", color: "white", cursor: "pointer" }}>−</button>}
-          {isAdmin ? (
-            <input type="number" min={30} max={300} value={metro.bpm} onChange={(e) => { const n = parseInt(e.target.value); if (!isNaN(n)) cambiarMetro({ bpm: n }) }} style={{ width: 62, padding: "4px 6px", borderRadius: 4, border: "1px solid #333", background: "rgba(255,255,255,0.05)", color: "white", textAlign: "center" }} />
-          ) : (
-            <span style={{ color: "white", minWidth: 40, textAlign: "center" }}>{metro.bpm}</span>
-          )}
-          {isAdmin && <button onClick={() => cambiarMetro({ bpm: metro.bpm + 1 })} style={{ width: 26, height: 26, borderRadius: 4, border: "1px solid rgba(255,255,255,0.12)", background: "rgba(255,255,255,0.04)", color: "white", cursor: "pointer" }}>+</button>}
-          <span>BPM</span>
-          <span style={{ marginLeft: 8 }}>COMPÁS</span>
-          {isAdmin ? (
-            <select value={metro.beats} onChange={(e) => cambiarMetro({ beats: parseInt(e.target.value) })} style={{ padding: "4px 6px", borderRadius: 4, border: "1px solid #333", background: "#161616", color: "white" }}>
-              {[2, 3, 4, 5, 6, 7, 8].map(n => <option key={n} value={n}>{n}/4</option>)}
-            </select>
-          ) : (
-            <span style={{ color: "white" }}>{metro.beats}/4</span>
-          )}
-          {isAdmin && (
-            <button onClick={() => cambiarMetro({ running: !metro.running })} style={{ marginLeft: "auto", padding: "5px 16px", borderRadius: 4, border: "none", background: metro.running ? "#ef4444" : "#fbbf24", color: "#000", cursor: "pointer", fontWeight: "bold" }}>
-              {metro.running ? "■ Parar" : "▶ Iniciar"}
-            </button>
-          )}
-        </div>
-
-        {/* Master: lo que oyes de todas las pistas */}
-        <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", padding: "10px 14px", background: "rgba(255,255,255,0.03)" }}>
+        {/* Master */}
+        <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", padding: "12px 16px", background: "rgba(0,0,0,0.45)" }}>
           <span style={{ fontFamily: "ui-monospace, monospace", fontSize: 12, letterSpacing: 1.5, color: "#9ca3af", flex: "1 1 130px" }}>MASTER</span>
-          <div style={{ flex: "3 1 260px", display: "flex", alignItems: "center", gap: 6 }} title="Volumen de salida: lo que oyes de los demás">
-            <span style={{ fontSize: 12 }}>🔊</span>
-            <input type="range" min="0" max="1" step="0.01" value={outputVolume} onChange={(e) => updateOutputVolume(parseFloat(e.target.value))} style={{ flex: 1, accentColor: "#10b981" }} />
-            <span style={{ fontFamily: "ui-monospace, monospace", fontSize: 11, color: "#9ca3af", minWidth: 38, textAlign: "right" }}>{Math.round(outputVolume * 100)}%</span>
+          <div style={{ flex: "3 1 260px", display: "flex", alignItems: "center", gap: 8 }} title="Volumen de salida: lo que oyes de los demás">
+            <span style={{ fontSize: 14 }}>🔊</span>
+            <input className="jm-fader" type="range" min="0" max="1" step="0.01" value={outputVolume} onChange={(e) => updateOutputVolume(parseFloat(e.target.value))} style={{ flex: 1, accentColor: "#10b981" }} />
+            <span style={{ fontFamily: "ui-monospace, monospace", fontSize: 12, color: "#d1d5db", minWidth: 42, textAlign: "right" }}>{Math.round(outputVolume * 100)}%</span>
           </div>
         </div>
+      </div>
+      </div>
+
+      <div style={{ minWidth: 0 }}>
+      {/* Chat: solo mensajes de personas */}
+      <div style={{ display: "flex", flexDirection: "column", background: "#0f0f10", borderRadius: 10, border: "1px solid rgba(255,255,255,0.1)", overflow: "hidden" }}>
+        <button onClick={() => setChatAbierto(v => !v)} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 14px", background: "rgba(255,255,255,0.03)", border: "none", color: "#9ca3af", cursor: "pointer" }}>
+          <span style={{ fontFamily: "ui-monospace, monospace", fontSize: 12, letterSpacing: 1.5 }}>CHAT</span>
+          <span style={{ fontFamily: "ui-monospace, monospace", fontSize: 11, color: "#6b7280" }}>{mensajesChat.length} {mensajesChat.length === 1 ? "mensaje" : "mensajes"} · {chatAbierto ? "▲" : "▼"}</span>
+        </button>
+        {chatAbierto && (
+          <>
+            <div style={{ height: 300, padding: "8px 12px", overflowY: "auto", display: "flex", flexDirection: "column", gap: 4 }}>
+              {mensajesChat.length === 0 && (
+                <p style={{ margin: "auto", color: "#4b5563", fontSize: 13, textAlign: "center" }}>Aún no hay mensajes.<br />Escribe el primero.</p>
+              )}
+              {mensajesChat.slice(-50).map((msg) => (
+                <div key={msg.id} style={{ padding: "5px 10px", background: "rgba(255,255,255,0.04)", borderRadius: 6, fontSize: 13 }}>
+                  <span style={{ color: "#10b981", fontWeight: "bold" }}>{msg.user}:</span>
+                  <span style={{ color: "white", marginLeft: 4 }}>{msg.text}</span>
+                </div>
+              ))}
+            </div>
+            {ultimoAviso && (
+              <div style={{ padding: "4px 12px", borderTop: "1px solid rgba(255,255,255,0.05)", fontFamily: "ui-monospace, monospace", fontSize: 10, color: "#6b7280", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                ● {ultimoAviso.text}
+              </div>
+            )}
+            <div style={{ display: "flex", padding: "8px 12px", borderTop: "1px solid rgba(255,255,255,0.05)", gap: 8 }}>
+              <input type="text" value={inputMessage} onChange={(e) => setInputMessage(e.target.value)} onKeyPress={(e) => e.key === "Enter" && sendMessage()} placeholder="Mensaje..." style={{ flex: 1, minWidth: 0, padding: "8px 12px", borderRadius: 6, border: "1px solid #333", background: "rgba(255,255,255,0.05)", color: "white", fontSize: 14 }} />
+              <button onClick={sendMessage} style={{ padding: "8px 14px", background: "#10b981", color: "white", border: "none", borderRadius: 6, cursor: "pointer", fontWeight: "bold" }}>Enviar</button>
+            </div>
+          </>
+        )}
       </div>
 
       {diag.length > 0 && (
@@ -2061,28 +2110,7 @@ export default function JamWebPage() {
         </div>
       )}
 
-      {/* Chat plegable */}
-      <div style={{ display: "flex", flexDirection: "column", background: "#0f0f10", borderRadius: 10, border: "1px solid rgba(255,255,255,0.08)", overflow: "hidden", marginTop: 8 }}>
-        <button onClick={() => setChatAbierto(v => !v)} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 14px", background: "rgba(255,255,255,0.03)", border: "none", color: "#9ca3af", cursor: "pointer" }}>
-          <span style={{ fontFamily: "ui-monospace, monospace", fontSize: 12, letterSpacing: 1.5 }}>CHAT</span>
-          <span style={{ fontFamily: "ui-monospace, monospace", fontSize: 11, color: "#6b7280" }}>{messages.filter(m => m.user !== "Sistema").length} mensajes · {chatAbierto ? "▲" : "▼"}</span>
-        </button>
-        {chatAbierto && (
-          <>
-            <div style={{ height: 180, padding: "8px 12px", overflowY: "auto", display: "flex", flexDirection: "column", gap: 4 }}>
-              {messages.slice(-50).map((msg) => (
-                <div key={msg.id} style={{ padding: "4px 10px", background: msg.user === "Sistema" ? "rgba(16,185,129,0.05)" : "rgba(255,255,255,0.03)", borderRadius: 6, fontSize: 13 }}>
-                  <span style={{ color: msg.user === "Sistema" ? "#10b981" : "#6b7280", fontWeight: "bold" }}>{msg.user === "Sistema" ? "📢 " : msg.user}:</span>
-                  <span style={{ color: "white", marginLeft: 4 }}>{msg.text}</span>
-                </div>
-              ))}
-            </div>
-            <div style={{ display: "flex", padding: "8px 12px", borderTop: "1px solid rgba(255,255,255,0.05)", gap: 8 }}>
-              <input type="text" value={inputMessage} onChange={(e) => setInputMessage(e.target.value)} onKeyPress={(e) => e.key === "Enter" && sendMessage()} placeholder="Mensaje..." style={{ flex: 1, padding: "8px 12px", borderRadius: 6, border: "1px solid #333", background: "rgba(255,255,255,0.05)", color: "white", fontSize: 14 }} />
-              <button onClick={sendMessage} style={{ padding: "8px 16px", background: "#10b981", color: "white", border: "none", borderRadius: 6, cursor: "pointer", fontWeight: "bold" }}>Enviar</button>
-            </div>
-          </>
-        )}
+      </div>
       </div>
 
       {/* Barra de controles fija */}
