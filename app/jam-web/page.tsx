@@ -279,7 +279,7 @@ function optimizarSDP(sdp: string): string {
     if (m) { pt = m[1]; break }
   }
   if (!pt) return sdp
-  const FMTP = `a=fmtp:${pt} minptime=10;useinbandfec=1;usedtx=0;stereo=0;sprop-stereo=0;maxaveragebitrate=96000;maxplaybackrate=48000`
+  const FMTP = `a=fmtp:${pt} minptime=10;useinbandfec=1;usedtx=0;stereo=0;sprop-stereo=0;maxaveragebitrate=64000;maxplaybackrate=24000`
   const salida: string[] = []
   let hayFmtp = false
   for (const l of lineas) {
@@ -552,11 +552,18 @@ export default function JamWebPage() {
   const INACTIVITY_LIMIT = 10 * 60 * 1000
   const INACTIVITY_WARNING = 9 * 60 * 1000
 
+  // Jamses: servidor TURN opcional (variables de entorno en Vercel)
+  const TURN_URL = process.env.NEXT_PUBLIC_TURN_URL
+  const TURN_USER = process.env.NEXT_PUBLIC_TURN_USERNAME
+  const TURN_PASS = process.env.NEXT_PUBLIC_TURN_CREDENTIAL
   const PEER_CONFIG = {
     iceServers: [
       { urls: 'stun:stun.l.google.com:19302' },
       { urls: 'stun:stun1.l.google.com:19302' },
       { urls: 'stun:stun2.l.google.com:19302' },
+      ...(TURN_URL && TURN_USER && TURN_PASS
+        ? [{ urls: TURN_URL.split(',').map((u: string) => u.trim()).filter(Boolean), username: TURN_USER, credential: TURN_PASS }]
+        : []),
     ]
   }
 
