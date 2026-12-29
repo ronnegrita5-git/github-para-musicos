@@ -849,6 +849,45 @@ export default function JamWebPage() {
     }
   }, [isInRoom])
 
+  // Jamses: mantener la pantalla encendida dentro de la sesión.
+  // Si el móvil se bloquea, suspende el micrófono y dejas de enviar audio.
+  const wakeLockRef = useRef<any>(null)
+  useEffect(() => {
+    if (!isInRoom) return
+    let activo = true
+    let avisado = false
+    const pedir = async () => {
+      try {
+        const wl = (navigator as any).wakeLock
+        if (wl && document.visibilityState === 'visible' && !wakeLockRef.current) {
+          const s = await wl.request('screen')
+          if (!activo) { try { await s.release() } catch (e) {} return }
+          wakeLockRef.current = s
+          s.addEventListener('release', () => { wakeLockRef.current = null })
+        }
+      } catch (e) {}
+      try { sendContextRef.current?.resume() } catch (e) {}
+      try { metroCtxRef.current?.resume() } catch (e) {}
+    }
+    pedir()
+    const alVolver = () => { if (document.visibilityState === 'visible') pedir() }
+    document.addEventListener('visibilitychange', alVolver)
+    const vigila = setInterval(() => {
+      const t = rawStreamRef.current?.getAudioTracks()[0]
+      if (t && t.readyState === 'ended' && !avisado) {
+        avisado = true
+        addMessage("Sistema", "⚠️ El micrófono se ha detenido (el móvil suspendió la app). Sal de la sesión y vuelve a entrar.")
+      }
+    }, 3000)
+    return () => {
+      activo = false
+      clearInterval(vigila)
+      document.removeEventListener('visibilitychange', alVolver)
+      try { wakeLockRef.current?.release() } catch (e) {}
+      wakeLockRef.current = null
+    }
+  }, [isInRoom])
+
   const startLocalStream = async () => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
