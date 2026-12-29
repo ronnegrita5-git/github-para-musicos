@@ -279,7 +279,7 @@ function optimizarSDP(sdp: string): string {
     if (m) { pt = m[1]; break }
   }
   if (!pt) return sdp
-  const FMTP = `a=fmtp:${pt} minptime=10;useinbandfec=1;usedtx=0;stereo=0;sprop-stereo=0;maxaveragebitrate=64000;maxplaybackrate=24000`
+  const FMTP = `a=fmtp:${pt} minptime=10;useinbandfec=1;usedtx=0;stereo=0;sprop-stereo=0;maxaveragebitrate=96000;maxplaybackrate=48000`
   const salida: string[] = []
   let hayFmtp = false
   for (const l of lineas) {
